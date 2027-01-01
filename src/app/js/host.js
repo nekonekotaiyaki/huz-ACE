@@ -14,19 +14,32 @@ ACE.host = {
 	//			: 拡張子の配列
 	// Return	: { name, path, data }。やめたら null
 	//--------------------------------------------------------------------------------------------------
-	open(title, extensions) {
+	async open(title, extensions) {
+		const files = await ACE.host.openAll(title, extensions, false);
+		return files[0] || null;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// openAll
+	// Desc		: ファイルを、いくつか選んで読む
+	// Param	: 種類の説明
+	//			: 拡張子の配列
+	//			: 1つだけなら false（省くと、いくつでも）
+	// Return	: { name, path, data } の配列。やめたら空
+	//--------------------------------------------------------------------------------------------------
+	openAll(title, extensions, isMany = true) {
 		if (ACE.host.native) {
-			return ACE.host.native.open(title, extensions);
+			return ACE.host.native.open(title, extensions, isMany);
 		}
 		return new Promise((resolve) => {
 			const input = document.createElement('input');
 			input.type = 'file';
+			input.multiple = isMany;
 			input.accept = extensions.map((e) => '.' + e).join(',');
 			input.onchange = async () => {
-				const file = input.files[0];
-				resolve(file ? { name: file.name, path: null, data: new Uint8Array(await file.arrayBuffer()) } : null);
+				resolve(await Promise.all(Array.from(input.files, async (file) => (
+					{ name: file.name, path: null, data: new Uint8Array(await file.arrayBuffer()) }))));
 			};
-			input.oncancel = () => resolve(null);
+			input.oncancel = () => resolve([]);
 			input.click();
 		});
 	},

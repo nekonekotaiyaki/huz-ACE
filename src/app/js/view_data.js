@@ -69,7 +69,7 @@ ACE.viewData = {
 		}
 		const sheetInfo = ACE.app.sheet().info;
 		ACE.$('sheet-colors').replaceChildren(...sheetInfo.choices.map((n) =>
-			new Option((n === 16) ? '16色 × 16本' : (n + '色 × 1本'), n, false, n === sheetInfo.colors)));
+			new Option(((n === 16) && (sheetInfo.id !== 'rainbow')) ? '16色 × 16本' : (n + '色 × 1本'), n, false, n === sheetInfo.colors)));
 		ACE.$('sheet-colors').disabled = (sheetInfo.choices.length < 2);
 		ACE.$('mode-dot').classList.toggle('on', ACE.app.mode === 'dot');
 		ACE.$('mode-anim').classList.toggle('on', ACE.app.mode === 'anim');

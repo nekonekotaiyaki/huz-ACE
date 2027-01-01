@@ -174,7 +174,7 @@ ACE.draw = {
 				sheet.dots[(py + y) * sheet.info.w + px + x] = clip.dots[y * clip.w + x] & mask;
 			}
 		}
-		if ((sheet.info.colors === 16) && (clip.colors === 16)) {
+		if (ACE.project.isBanked(sheet.info) && (clip.colors === 16)) {
 			for (let y = 0; (y < clip.h) && (py + y < sheet.info.h); y += ACE.CELL) {
 				for (let x = 0; (x < clip.w) && (px + x < sheet.info.w); x += ACE.CELL) {
 					const bank = clip.banks[(y >> 3) * (clip.w >> 3) + (x >> 3)];
