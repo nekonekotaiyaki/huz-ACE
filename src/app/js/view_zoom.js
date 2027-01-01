@@ -259,7 +259,7 @@ ACE.viewZoom = {
 			g.strokeRect(hover.x * s + 0.5, hover.y * s + 0.5, s, s);
 			const no = ACE.project.colorAt(sheet, area.x + hover.x, area.y + hover.y);
 			ACE.$('zoom-info').textContent = '（' + hover.x + ', ' + hover.y + '）　' +
-				((sheet.info.colors === 16) ? ('パレット ' + (no >> 4) + ' の ' + (no & 15)) : (no + ' 番'));
+				ACE.viewPalette.nameOf(no) + (ACE.viewPalette.isClear(no) ? '（透明）' : '');
 		}
 		else {
 			ACE.$('zoom-info').textContent = area.w + '×' + area.h + '　' + s + '倍';

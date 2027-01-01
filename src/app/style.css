@@ -224,11 +224,10 @@ footer {
 	padding-bottom: 10px;
 }
 #color-box {
-	width: 260px;
+	width: 580px;
 }
 .chip {
-	width: 46px;
-	height: 26px;
+	display: block;
 	border: 1px solid #fff;
 	border-radius: 3px;
 }
@@ -237,27 +236,130 @@ footer {
 	height: 18px;
 	border-color: #8fb0ff;
 }
-.wide {
-	display: flex;
-	gap: 8px;
-	margin-bottom: 6px;
+.clear {
+	background: repeating-conic-gradient(#5a6390 0 25%, #252b46 0 50%) 0 0 / 10px 10px;
 }
-.wide input {
+#row {
+	display: grid;
+	grid-template-columns: repeat(16, 1fr);
+	gap: 2px;
+}
+#row button {
+	padding: 2px;
+	border: 2px solid transparent;
+	background: none;
+	line-height: 1.2;
+}
+#row button span {
+	display: block;
+	height: 30px;
+	border-radius: 2px;
+}
+#row button small {
+	font-size: 11px;
+	color: var(--dim);
+}
+#row button.spare {
+	border-color: #8fb0ff;
+}
+#row button.now {
+	border-color: #fff;
+	background: #fff;
+}
+#row button.now small {
+	font-weight: 700;
+	color: #12162a;
+}
+#editor {
+	display: flex;
+	gap: 16px;
+	margin-top: 8px;
+}
+#now-box {
+	width: 124px;
+}
+#now {
+	height: 84px;
+	margin-bottom: 4px;
+}
+#sliders {
 	flex: 1;
-	accent-color: var(--gold);
+}
+#sliders b {
+	color: var(--gold);
+}
+#sliders label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 29px;
+}
+#sliders label > span:first-child {
+	width: 76px;
+}
+#sliders input[type="range"] {
+	flex: 1;
+	height: 16px;
+	margin: 0;
+	border: 1px solid var(--line);
+	border-radius: 3px;
+	appearance: none;
+}
+#sliders input[type="range"]::-webkit-slider-thumb {
+	width: 10px;
+	height: 24px;
+	border: 2px solid #12162a;
+	border-radius: 4px;
+	background: #fff;
+	appearance: none;
+}
+#rgb {
+	width: 64px;
+	height: 24px;
+	padding: 1px;
+	border: 1px solid var(--line);
+	background: var(--raise);
 }
 .warn {
 	min-height: 20px;
 	color: #ff9c8a;
 }
-#keys p {
-	margin: 0 0 6px;
+#tool-color {
+	margin-top: 10px;
+}
+#now-2 {
+	height: 52px;
+	margin-bottom: 2px;
+}
+#tool-color button {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	margin-top: 4px;
+}
+#more {
+	flex: 1;
+}
+#row button.inside {
+	background: rgba(143, 176, 255, 0.25);
+}
+#row button.drop {
+	border-color: var(--gold);
+	border-style: dashed;
+}
+#more .name {
+	width: 56px;
 	color: var(--dim);
 }
-#keys #message {
-	max-width: 440px;
-	min-height: 42px;
-	margin-top: 14px;
+#message {
+	min-height: 40px;
+	margin: 6px 0 0;
+	color: var(--gold);
+}
+#keys h2 {
+	margin: 0 0 12px;
+	font-size: 16px;
 	color: var(--gold);
 }
 dialog {

@@ -15,7 +15,7 @@ ACE.onKey = (event) => {
 	const key = event.key.toLowerCase();
 	const isAnim = (app.mode === 'anim');
 	const isTyping = (event.target.tagName === 'INPUT') && ((event.target.type === 'text') || (event.target.type === 'number'));
-	if (ACE.$('ask').open) {
+	if (ACE.$('ask').open || ACE.$('keys').open) {
 		return;
 	}
 	if (/^f[1-6]$/.test(key)) {
@@ -71,7 +71,10 @@ ACE.onKey = (event) => {
 		}
 		return;
 	}
-	const common = { x: app.swapColor, h: () => app.flip(true), v: () => app.flip(false) };
+	const stepColor = (step) => app.setColor((app.color()[0] + step + ACE.viewPalette.count()) % ACE.viewPalette.count());
+	const common = {
+		',': () => stepColor(-1), '.': () => stepColor(1), x: app.swapColor, h: () => app.flip(true), v: () => app.flip(false)
+	};
 	const commands = Object.assign(common, isAnim ? {
 		a: ACE.viewAnim.addPart, n: ACE.viewAnim.addFrame, ' ': ACE.viewAnim.togglePlay, delete: ACE.viewAnim.deletePart
 	} : {
@@ -107,7 +110,7 @@ ACE.start = () => {
 		undo: () => app.step(app.undoList, app.redoList), redo: () => app.step(app.redoList, app.undoList),
 		copy: app.copy, paste: app.paste, erase: app.erase, 'flip-x': () => app.flip(true), 'flip-y': () => app.flip(false), rotate: app.rotate,
 		left: () => app.shift(-1, 0), right: () => app.shift(1, 0), up: () => app.shift(0, -1), down: () => app.shift(0, 1),
-		assign: app.assignBank
+		assign: app.assignBank, 'show-keys': () => ACE.$('keys').showModal()
 	};
 	for (const id of Object.keys(commands)) {
 		ACE.$(id).onclick = () => commands[id]();
@@ -120,7 +123,7 @@ ACE.start = () => {
 		}
 	});
 	document.addEventListener('change', (event) => {
-		if (event.target.tagName === 'SELECT') {
+		if ((event.target.tagName === 'SELECT') || (event.target.type === 'range') || (event.target.type === 'color')) {
 			event.target.blur();
 		}
 	});

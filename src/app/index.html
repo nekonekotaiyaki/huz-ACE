@@ -19,6 +19,7 @@
 	<button id="import">画像を取り込む</button>
 	<button id="export">PNG に書き出す</button>
 	<button id="sample">見本</button>
+	<button id="show-keys">キー</button>
 </header>
 
 <main>
@@ -56,6 +57,11 @@
 				<button data-tool="ellipse" title="E">円<kbd>E</kbd></button>
 				<button data-tool="fill" title="F">塗り<kbd>F</kbd></button>
 				<button data-tool="pick" title="I">スポイト<kbd>I</kbd></button>
+				<div id="tool-color">
+					<span id="now-2" class="chip" title="今の色"></span>
+					<strong id="tool-color-info"></strong>
+					<button id="swap-2" title="2色目と持ち替える（X）"><span id="spare-2" class="chip small"></span>2色目</button>
+				</div>
 			</div>
 			<div>
 				<div id="zoom-box"><canvas id="zoom"></canvas></div>
@@ -88,35 +94,49 @@
 
 <footer>
 	<section>
-		<div class="bar"><b>パレット</b><span class="info">左で選ぶ、右で控え。右端は使い道</span></div>
+		<div class="bar"><b>パレットの一覧</b><span class="info">右端は、使い道の印</span></div>
 		<canvas id="palette"></canvas>
 	</section>
-	<section>
-		<div class="bar"><b>U と V</b><span class="info">今の明るさで出せる色。隅の点は、色合いが転ぶ色</span></div>
-		<canvas id="uv"></canvas>
-	</section>
 	<section id="color-box">
-		<div class="bar"><b>色</b><span id="now" class="chip" title="今の色"></span><span id="spare" class="chip small" title="控えの色"></span><button id="swap" title="X">入れ替える<kbd>X</kbd></button></div>
-		<div class="info" id="color-info"></div>
-		<label class="wide">Y <input type="range" id="y" min="0" max="255"></label>
-		<div class="bar">
-			<label>Y <input type="number" id="y-number" min="0" max="255"></label>
-			<label>U <input type="number" id="u-number" min="0" max="15"></label>
-			<label>V <input type="number" id="v-number" min="0" max="15"></label>
+		<div class="bar"><b id="row-title"></b><span class="info">クリックで選ぶ。2色目は、右クリックか Shift + クリック</span></div>
+		<div id="row"></div>
+		<div id="editor">
+			<div id="now-box">
+				<span id="now" class="chip"></span>
+				<strong id="color-info"></strong>
+				<span class="info" id="color-hex"></span>
+			</div>
+			<div id="sliders">
+				<b>この色を変える</b>
+				<label><span>明るさ Y</span><input type="range" id="y" min="0" max="255"><input type="number" id="y-number" min="0" max="255" aria-label="Y の値"></label>
+				<label><span>青み U</span><input type="range" id="u" min="0" max="15"><input type="number" id="u-number" min="0" max="15" aria-label="U の値"></label>
+				<label><span>赤み V</span><input type="range" id="v" min="0" max="15"><input type="number" id="v-number" min="0" max="15" aria-label="V の値"></label>
+				<label><span>RGB で選ぶ</span><input type="color" id="rgb"><span class="info">一番近い、出せる色になる</span></label>
+			</div>
 		</div>
 		<div class="warn" id="color-warn"></div>
-		<div class="bar"><button id="blend">控えの色までの間を埋める</button></div>
-		<div class="bar"><button id="assign" title="P">枠の中を、このパレットにする<kbd>P</kbd></button></div>
 	</section>
-	<section id="keys">
-		<div class="bar"><b>キー</b></div>
-		<p><kbd>F1</kbd>〜<kbd>F4</kbd> 面　<kbd>F5</kbd> ドット　<kbd>F6</kbd> アニメーション</p>
-		<p><kbd>矢印</kbd> 枠か部品を動かす　<kbd>Shift</kbd>+<kbd>矢印</kbd> 絵を1ドットずらす</p>
-		<p><kbd>H</kbd> 左右反転　<kbd>V</kbd> 上下反転　<kbd>T</kbd> 回す　<kbd>Delete</kbd> 消す</p>
-		<p><kbd>A</kbd> 部品を置く　<kbd>N</kbd> コマを足す　<kbd>スペース</kbd> 再生</p>
+	<section id="more">
+		<div class="bar"><b>パレットの編集</b><span id="now-3" class="chip small"></span><span id="pair-now"></span><span class="info">と</span><span id="spare" class="chip small"></span><span id="pair-spare"></span><button id="swap" title="X">持ち替える<kbd>X</kbd></button></div>
+		<div class="bar"><button id="exchange">2色の場所を入れ替える</button><button id="blend">2色の間をグラデーションに</button><button id="copy-color">2色目を、1色目に写す</button></div>
+		<div class="bar"><span class="name">動かす</span><button id="color-prev">◀ 前へ</button><button id="color-next">後ろへ ▶</button><span class="info">大きい色を、ドラッグでも</span></div>
+		<div class="bar"><span class="name">並べ替え</span><select id="sort-range" aria-label="並べ替える範囲"><option value="pair">2色の間を</option><option value="all">16色全部を</option></select><button id="sort-dark">暗い順</button><button id="sort-light">明るい順</button><button id="sort-hue">色合い順</button><button id="sort-reverse">逆に</button></div>
+		<div class="bar"><span class="name">16色を</span><button id="bank-copy">写す</button><button id="bank-paste">貼る</button><button id="assign" title="P">枠の中の絵に使う<kbd>P</kbd></button></div>
+		<label><input type="checkbox" id="keep-look" checked>場所を動かすとき、絵の見た目を保つ（絵の番号も直す）</label>
 		<p id="message" role="status"></p>
 	</section>
 </footer>
+
+<dialog id="keys">
+	<h2>キー</h2>
+	<p><kbd>F1</kbd>〜<kbd>F4</kbd> 面を切り替える　<kbd>F5</kbd> ドット　<kbd>F6</kbd> アニメーション</p>
+	<p><kbd>,</kbd> <kbd>.</kbd> 前の色、次の色　<kbd>X</kbd> 2色目と持ち替える</p>
+	<p><kbd>矢印</kbd> 枠か、選んでいる部品を動かす　<kbd>Shift</kbd> + <kbd>矢印</kbd> 枠の中の絵を1ドットずらす</p>
+	<p><kbd>H</kbd> 左右反転　<kbd>V</kbd> 上下反転　<kbd>T</kbd> 回す　<kbd>P</kbd> 枠の中を、選んでいるパレットにする</p>
+	<p><kbd>A</kbd> 部品を置く　<kbd>N</kbd> コマを足す　<kbd>スペース</kbd> 再生　<kbd>Delete</kbd> 消す</p>
+	<p><kbd>Ctrl</kbd> + <kbd>Z</kbd> 取り消す　<kbd>Y</kbd> やり直す　<kbd>C</kbd> 写す　<kbd>V</kbd> 貼る　<kbd>S</kbd> 保存　<kbd>O</kbd> 開く</p>
+	<form method="dialog"><button>閉じる</button></form>
+</dialog>
 
 <dialog id="ask"><p id="ask-text"></p><div id="ask-choices"></div></dialog>
 
