@@ -50,6 +50,7 @@
 		</div>
 		<div id="work">
 			<div id="tools">
+				<button data-tool="select" title="四角で選んで、動かす、写す（M）">範囲<kbd>M</kbd></button>
 				<button data-tool="pen" title="B">ペン<kbd>B</kbd></button>
 				<button data-tool="line" title="L">直線<kbd>L</kbd></button>
 				<button data-tool="rect" title="R">四角<kbd>R</kbd></button>
@@ -67,7 +68,7 @@
 			</div>
 			<div>
 				<div id="zoom-box"><canvas id="zoom"></canvas></div>
-				<div class="info"><button id="zoom-out" title="縮小（-）" aria-label="縮小">－</button><button id="zoom-in" title="拡大（+）" aria-label="拡大">＋</button> <span id="zoom-info"></span><span class="gap"></span><label><input type="checkbox" id="right-erase">右クリックで消す（外すと、色を吸う）</label></div>
+				<div class="info" id="zoom-bar"><button id="zoom-out" title="縮小（-）" aria-label="縮小">－</button><button id="zoom-in" title="拡大（+）" aria-label="拡大">＋</button> <span id="zoom-info"></span><span class="gap"></span><label title="外すと、右クリックは、色を吸う"><input type="checkbox" id="right-erase">右クリックで消す</label></div>
 			</div>
 		</div>
 		<div id="map-box" hidden>
@@ -149,6 +150,7 @@
 	<p><kbd>H</kbd> 左右反転　<kbd>V</kbd> 上下反転　<kbd>T</kbd> 回す　<kbd>P</kbd> 枠の中を、選んでいるパレットにする</p>
 	<p><kbd>A</kbd> 部品を置く　<kbd>N</kbd> コマを足す　<kbd>スペース</kbd> 再生　<kbd>Delete</kbd> 消す</p>
 	<p><kbd>Ctrl</kbd> + <kbd>Z</kbd> 取り消す　<kbd>Y</kbd> やり直す　<kbd>C</kbd> 写す　<kbd>V</kbd> 貼る　<kbd>S</kbd> 保存　<kbd>O</kbd> 開く</p>
+	<p>範囲: <kbd>M</kbd> 選ぶ　<kbd>ドラッグ</kbd> 動かす　<kbd>Alt</kbd> + <kbd>ドラッグ</kbd> 写して動かす　<kbd>矢印</kbd> 1ドット（<kbd>Shift</kbd> で8）　<kbd>Ctrl</kbd> + <kbd>A</kbd> 枠の全部　<kbd>X</kbd> 切り取る　<kbd>Esc</kbd> 外す</p>
 	<p>マップ: <kbd>B</kbd> 置く　<kbd>G</kbd> 敷く　<kbd>P</kbd> 色だけ　<kbd>E</kbd> 消す　<kbd>I</kbd> 吸う（右クリックでも）</p>
 	<p>拡大: <kbd>ホイール</kbd> か <kbd>+</kbd> <kbd>-</kbd>　送る: <kbd>真ん中のボタン</kbd> か <kbd>スペース</kbd> を押しながらドラッグ（アニメーションでは、真ん中のボタンだけ）</p>
 	<form method="dialog"><button>閉じる</button></form>
@@ -184,6 +186,7 @@
 <script src="js/view_data.js"></script>
 <script src="js/view_sheet.js"></script>
 <script src="js/grab.js"></script>
+<script src="js/select.js"></script>
 <script src="js/view_zoom.js"></script>
 <script src="js/view_palette.js"></script>
 <script src="js/view_motion.js"></script>

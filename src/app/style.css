@@ -425,3 +425,15 @@ body.grab #map {
 	padding: 0 8px;
 	margin-right: 4px;
 }
+#zoom-bar {
+	width: 514px;
+	white-space: nowrap;
+}
+#zoom-info {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+#zoom-bar button,
+#zoom-bar label {
+	flex: none;
+}

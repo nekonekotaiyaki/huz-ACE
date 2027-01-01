@@ -132,6 +132,9 @@ ACE.viewZoom = {
 		}
 		const px = area.x + x;
 		const py = area.y + y;
+		if (!ACE.select.has(px, py)) {
+			return;
+		}
 		ACE.viewZoom.prepareBank(px, py);
 		sheet.dots[py * sheet.info.w + px] = ACE.viewZoom.paints;
 	},
@@ -181,6 +184,15 @@ ACE.viewZoom = {
 			return;
 		}
 
+		if (ACE.app.tool === 'select') {
+			ACE.select.onDown(event, dot);
+			return;
+		}
+		if (!ACE.select.has(area.x + dot.x, area.y + dot.y)) {
+			ACE.app.message('選んだ範囲の中だけに描けます。Esc で、範囲を外せます');
+			return;
+		}
+
 		ACE.app.begin();
 		sheet = ACE.app.sheet();				// begin で、写しに入れ替わる。元のものは、取り消し用なので、変えてはいけない
 		const color = ACE.app.color()[0];
@@ -189,13 +201,13 @@ ACE.viewZoom = {
 		ACE.viewZoom.last = dot;
 		ACE.viewZoom.base = ACE.draw.copy(sheet, area);
 		if (ACE.app.tool === 'replace') {
-			ACE.draw.replace(sheet, area, area.x + dot.x, area.y + dot.y, ACE.viewZoom.paints);
+			ACE.draw.replace(sheet, ACE.app.target(), area.x + dot.x, area.y + dot.y, ACE.viewZoom.paints);
 			ACE.viewZoom.onUp();
 			return;
 		}
 		if (ACE.app.tool === 'fill') {
 			ACE.viewZoom.prepareBank(area.x + dot.x, area.y + dot.y);
-			ACE.draw.fill(sheet, area, area.x + dot.x, area.y + dot.y, ACE.viewZoom.paints);
+			ACE.draw.fill(sheet, ACE.app.target(), area.x + dot.x, area.y + dot.y, ACE.viewZoom.paints);
 			ACE.viewZoom.onUp();
 			return;
 		}
@@ -210,6 +222,10 @@ ACE.viewZoom = {
 	onMove(event) {
 		const dot = ACE.viewZoom.toDot(event);
 		ACE.viewZoom.hover = dot.isIn ? dot : null;
+		if (ACE.select.drag !== null) {
+			ACE.select.onMove(event, dot);
+			return;
+		}
 		if (ACE.viewZoom.start !== null) {
 			ACE.viewZoom.stroke(dot);
 			return;
@@ -257,6 +273,10 @@ ACE.viewZoom = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	onUp() {
+		if (ACE.select.drag !== null) {
+			ACE.select.onUp();
+			return;
+		}
 		if (ACE.viewZoom.start !== null) {
 			ACE.viewZoom.start = null;
 			ACE.viewZoom.base = null;
@@ -305,6 +325,7 @@ ACE.viewZoom = {
 				g.fillRect(0, i * s, canvas.width, 1);
 			}
 		}
+		ACE.select.draw(g, s);
 		const hover = ACE.viewZoom.hover;
 		if ((hover !== null) && (hover.x < area.w) && (hover.y < area.h)) {
 			g.strokeStyle = '#fff';
@@ -315,6 +336,10 @@ ACE.viewZoom = {
 		}
 		else {
 			ACE.$('zoom-info').textContent = area.w + '×' + area.h + '　' + s + '倍';
+		}
+		const select = ACE.select.get();
+		if (select !== null) {
+			ACE.$('zoom-info').textContent = '範囲 ' + select.w + '×' + select.h + '　' + ACE.$('zoom-info').textContent;
 		}
 		for (const button of document.querySelectorAll('[data-tool]')) {
 			button.classList.toggle('on', button.dataset.tool === ACE.app.tool);
