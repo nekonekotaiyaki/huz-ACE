@@ -729,15 +729,39 @@ ACE.app = {
 		}
 	},
 	//--------------------------------------------------------------------------------------------------
+	// keepInBlock
+	// Desc		: 128 の線をまたがない位置にする。線の左右（上下）は、VRAM では離れた番号なので、1枚のスプライトにならない
+	// Param	: 置きたい位置
+	//			: 矢印キーで1つ進めるなら、今の位置。ほかは -1
+	//			: 枠の大きさ
+	// Return	: 位置
+	//--------------------------------------------------------------------------------------------------
+	keepInBlock(to, now, size) {
+		const block = ACE.sup.BLOCK;
+		const line = Math.ceil(to / block) * block;
+		if ((size > block) || (to + size <= line) || (to === line)) {
+			return to;
+		}
+		// 線の手前にぴったり付いていて、さらに進むなら、線の向こうへ。逆も同じ
+		if ((now === line - size) && (to > now)) {
+			return line;
+		}
+		if ((now === line) && (to < now)) {
+			return line - size;
+		}
+		return (to - (line - size) <= line - to) ? (line - size) : line;
+	},
+	//--------------------------------------------------------------------------------------------------
 	// setCursor
-	// Desc		: 編集する範囲を決める。シートからはみ出さないようにする
+	// Desc		: 編集する範囲を決める。シートからはみ出さないようにする。SUP SP では、128 の線もまたがない
 	// Param	: X
 	//			: Y
 	//			: 幅（省くと今のまま）
 	//			: 高さ
+	//			: 矢印キーで1つ進めるなら true（128 の線に着いていれば、向こうへ越える）
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
-	setCursor(x, y, w, h) {
+	setCursor(x, y, w, h, isStep = false) {
 		const sheet = ACE.app.sheet();
 		const info = sheet.info;
 		const cursor = ACE.app.cursor();
@@ -746,8 +770,12 @@ ACE.app = {
 		}
 		cursor.w = Math.min(info.w, w || cursor.w);
 		cursor.h = Math.min(info.h, h || cursor.h);
-		cursor.x = Math.max(0, Math.min(info.w - cursor.w, Math.floor(x / info.unit) * info.unit));
-		cursor.y = Math.max(0, Math.min(info.h - cursor.h, Math.floor(y / info.unit) * info.unit));
+		const fit = (at, now, size, limit) => {
+			const to = Math.max(0, Math.min(limit - size, Math.floor(at / info.unit) * info.unit));
+			return (info.id === 'sprite') ? ACE.app.keepInBlock(to, isStep ? now : -1, size) : to;
+		};
+		cursor.x = fit(x, cursor.x, cursor.w, info.w);
+		cursor.y = fit(y, cursor.y, cursor.h, info.h);
 
 		// 絵のあるところへ動いたら、そこのパレットを選ぶ
 		if (ACE.project.isBanked(info) && !ACE.project.isEmpty(sheet, cursor)) {
