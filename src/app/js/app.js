@@ -619,7 +619,7 @@ ACE.app = {
 				const colors = clut ? ACE.sup.decodeClut(clut.data) : null;
 				const item = (kind === 'tmap') ? ACE.map.decode(file.data, baseOf(file), ACE.app.map().chargen) : (kind === 'cg')
 					? ACE.app.decodePicture(extensionOf(file), file.data, baseOf(file), colors ? 0 : (ACE.app.colors[0] >> 4))
-					: ACE.project.itemFromText(kind, new TextDecoder().decode(file.data));
+					: ACE.app.decodeText(kind, file.data);
 				if (await ACE.app.putItem(kind, item, colors, clut ? baseOf(clut) : '')) {
 					names.push(item.name);
 				}
@@ -659,6 +659,19 @@ ACE.app = {
 		catch (error) {
 			ACE.app.message('読めませんでした: ' + error.message);
 		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// decodeText
+	// Desc		: ACE の保存の形（文字のファイル）から読む。実機用の .anm は、Error にする
+	// Param	: 種類
+	//			: バイト列
+	// Return	: データ
+	//--------------------------------------------------------------------------------------------------
+	decodeText(kind, data) {
+		if ((kind === 'anm') && (data[0] === ACE.sprite.TYPE_ANM)) {
+			throw new Error('実機用の .anm です。直すときは、元の .ace を開いてください');
+		}
+		return ACE.project.itemFromText(kind, new TextDecoder().decode(data));
 	},
 	//--------------------------------------------------------------------------------------------------
 	// decodePicture
@@ -770,6 +783,10 @@ ACE.app = {
 			await ACE.app.write(item.name + '.tmap', info.title, 'tmap', ACE.map.encode(item));
 			return;
 		}
+		if (kind === 'anm') {
+			await ACE.app.writeAnim(item);
+			return;
+		}
 		if (kind === 'clpk') {
 			try {
 				await ACE.app.write(item.name + '.clpk', info.title, 'clpk', ACE.scene.encode(item, ACE.app.project.palettes));
@@ -809,6 +826,36 @@ ACE.app = {
 		const count = Math.min(list.length, ACE.COLOR_MAX - first);
 		ACE.app.edit(() => ACE.app.palette().colors.set(list.slice(0, count), first));
 		ACE.app.message(name + ' の ' + count + ' 色を、「' + ACE.app.palette().name + '」の ' + first + ' 番から入れました');
+	},
+	//--------------------------------------------------------------------------------------------------
+	// writeAnim
+	// Desc		: アニメーションを、実機用の .frm と .anm に書く
+	// Param	: アニメーション
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	async writeAnim(anim) {
+		const choice = await ACE.app.ask('「' + anim.name + '」を、実機用に書きます（続きを作るための保存は、上の「保存」で）',
+			['両方', 'フォームだけ（.frm）', '動きだけ（.anm）', 'やめる']);
+		if ((choice < 0) || (choice > 2)) {
+			return;
+		}
+		try {
+			const forms = ACE.sprite.encodeForms(anim);
+			const motions = ACE.sprite.encodeMotions(anim);
+			if (choice !== 2) {
+				await ACE.app.write(anim.name + '.frm', 'フォーム', 'frm', forms);
+			}
+			if (choice !== 1) {
+				await ACE.app.write(anim.name + '.anm', '動き', 'anm', motions);
+			}
+			const names = ACE.sprite.chargensOf(anim);
+			if ((choice !== 2) && (names.length > 1)) {
+				ACE.app.message('書きました。キャラジェネの番号は、' + names.map((name, no) => no + ' が「' + name + '」').join('、') + 'です');
+			}
+		}
+		catch (error) {
+			ACE.app.message('書けませんでした: ' + error.message);
+		}
 	},
 	//--------------------------------------------------------------------------------------------------
 	// write

@@ -462,3 +462,7 @@ body.grab #map {
 	gap: 8px;
 	white-space: nowrap;
 }
+#form-info.over {
+	color: #ff8a80;
+	font-weight: 700;
+}

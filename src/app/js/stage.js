@@ -59,7 +59,7 @@ ACE.stage = {
 		const mode = ACE.app.mode;
 		ACE.$('stage-box').hidden = !ACE.app.isAnimating();
 		ACE.$('anim-tools').hidden = !ACE.app.isAnimating();
-		for (const id of ['form-box', 'form-tools', 'part-box', 'magnet-label']) {
+		for (const id of ['form-box', 'form-tools', 'part-box', 'magnet-label', 'form-info']) {
 			ACE.$(id).hidden = (mode !== 'form');
 		}
 		for (const id of ['frame-box', 'frame-tools', 'use-box', 'play-tools']) {

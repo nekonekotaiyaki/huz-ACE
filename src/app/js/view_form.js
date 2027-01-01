@@ -501,6 +501,9 @@ ACE.viewForm = {
 			return;
 		}
 		ACE.$('form-name').value = view.form().name;
+		const cost = ACE.sprite.cost(ACE.sprite.ofForm(view.form()));
+		ACE.$('form-info').textContent = 'スプライト ' + cost.count + ' 枚、横 ' + cost.line + ' ドット';
+		ACE.$('form-info').classList.toggle('over', (cost.count > ACE.sprite.ENTRY_MAX) || (cost.line > ACE.sprite.LINE_MAX));
 		ACE.$('forms').replaceChildren(...ACE.app.anim().forms.map((form, no) =>
 			ACE.stage.makeButton(form.parts, form.name, no === view.formNo, () => view.selectForm(no))));
 
