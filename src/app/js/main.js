@@ -109,7 +109,8 @@ ACE.start = () => {
 		import: app.importImage, export: app.exportImage,
 		undo: () => app.step(app.undoList, app.redoList), redo: () => app.step(app.redoList, app.undoList),
 		copy: app.copy, paste: app.paste, erase: app.erase, 'flip-x': () => app.flip(true), 'flip-y': () => app.flip(false), rotate: app.rotate,
-		left: () => app.shift(-1, 0), right: () => app.shift(1, 0), up: () => app.shift(0, -1), down: () => app.shift(0, 1),
+		'shift-left': () => app.shift(-1, 0), 'shift-right': () => app.shift(1, 0),
+		'shift-up': () => app.shift(0, -1), 'shift-down': () => app.shift(0, 1),
 		assign: app.assignBank, 'show-keys': () => ACE.$('keys').showModal()
 	};
 	for (const id of Object.keys(commands)) {
