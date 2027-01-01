@@ -12,6 +12,19 @@ ACE.viewZoom = {
 	base: null,								// 打ち始める前の、範囲の絵。図形を引き直すため
 	paints: 0,								// 打っている色（点の値）
 	hover: null,
+	hand: {									// 拡大と、送る操作（grab.js から呼ばれる）
+		from: null,
+		zoom: (step, event) => ACE.viewZoom.zoomBy(step, event),
+		start() {
+			ACE.viewZoom.hand.from = Object.assign({}, ACE.app.cursor());
+		},
+		move(dx, dy) {
+			const from = ACE.viewZoom.hand.from;
+			const size = ACE.viewZoom.scale() * ACE.CELL;
+			ACE.app.setCursor(from.x - Math.round(dx / size) * ACE.CELL, from.y - Math.round(dy / size) * ACE.CELL);
+			ACE.viewSheet.scrollToCursor();
+		}
+	},
 
 	//--------------------------------------------------------------------------------------------------
 	// init
@@ -30,6 +43,9 @@ ACE.viewZoom = {
 			ACE.viewZoom.refresh();
 		};
 		canvas.oncontextmenu = (event) => event.preventDefault();
+		ACE.grab.attach(ACE.$('zoom-box'), ACE.viewZoom.hand);
+		ACE.$('zoom-in').onclick = () => ACE.viewZoom.zoomBy(1, null);
+		ACE.$('zoom-out').onclick = () => ACE.viewZoom.zoomBy(-1, null);
 		for (const button of document.querySelectorAll('[data-tool]')) {
 			button.onclick = () => ACE.viewZoom.setTool(button.dataset.tool);
 		}
@@ -56,6 +72,36 @@ ACE.viewZoom = {
 	scale() {
 		const area = ACE.app.cursor();
 		return Math.floor(ACE.ZOOM_SIZE / Math.max(area.w, area.h));
+	},
+	//--------------------------------------------------------------------------------------------------
+	// zoomBy
+	// Desc		: 1段、拡大か縮小をする。枠の大きさが変わる。マウスの下の点は、なるべく同じ場所に残す
+	// Param	: 1 なら拡大、-1 なら縮小
+	//			: イベント。null なら、真ん中を中心にする
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	zoomBy(step, event) {
+		const area = ACE.app.cursor();
+		const info = ACE.app.sheet().info;
+		const size = ACE.grab.next(ACE.CURSOR_SIZES, Math.max(area.w, area.h), -step);
+		if (size === Math.max(area.w, area.h)) {
+			return;
+		}
+		const scale = ACE.viewZoom.scale();
+		const box = ACE.$('zoom').getBoundingClientRect();
+		const inside = (value, limit) => Math.max(0, Math.min(limit - 1, value));
+		const x = event ? inside((event.clientX - box.left) / scale, area.w) : (area.w / 2);
+		const y = event ? inside((event.clientY - box.top) / scale, area.h) : (area.h / 2);
+		const w = Math.min(size, info.w);
+		const h = Math.min(size, info.h);
+		const next = Math.floor(ACE.ZOOM_SIZE / Math.max(w, h));
+		const at = (origin, dot) => Math.round((origin + dot - dot * scale / next) / ACE.CELL) * ACE.CELL;
+		const colors = ACE.app.colors.slice();
+		ACE.viewZoom.hover = null;
+		ACE.app.setCursor(at(area.x, x), at(area.y, y), w, h);
+		ACE.app.colors = colors;				// 拡大しただけで、選んだ色が変わらないように
+		ACE.app.refresh();
+		ACE.viewSheet.scrollToCursor();
 	},
 	//--------------------------------------------------------------------------------------------------
 	// toDot

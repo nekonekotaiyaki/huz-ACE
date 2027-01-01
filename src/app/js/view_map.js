@@ -35,6 +35,18 @@ ACE.viewMap = {
 			view.draw();
 		};
 		canvas.oncontextmenu = (event) => event.preventDefault();
+		const box = ACE.$('map-scroll');
+		let from = null;
+		ACE.grab.attach(box, {
+			zoom: view.zoomBy,
+			start() {
+				from = { x: box.scrollLeft, y: box.scrollTop };
+			},
+			move(dx, dy) {
+				box.scrollLeft = from.x - dx;
+				box.scrollTop = from.y - dy;
+			}
+		});
 		for (const button of document.querySelectorAll('[data-map-tool]')) {
 			button.onclick = () => view.setTool(button.dataset.mapTool);
 		}
@@ -54,6 +66,30 @@ ACE.viewMap = {
 			const [w, h] = ACE.$('map-size').value.split('x').map(Number);
 			ACE.app.edit(() => ACE.map.resize(ACE.app.map(), w, h));
 		};
+	},
+	//--------------------------------------------------------------------------------------------------
+	// zoomBy
+	// Desc		: 1段、拡大か縮小をする。マウスの下は、同じ場所に残す
+	// Param	: 1 なら拡大、-1 なら縮小
+	//			: イベント。null なら、真ん中を中心にする
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	zoomBy(step, event) {
+		const view = ACE.viewMap;
+		const box = ACE.$('map-scroll');
+		const select = ACE.$('map-zoom');
+		const zoom = ACE.grab.next(Array.from(select.options, (option) => Number(option.value)), view.zoom, step);
+		const place = box.getBoundingClientRect();
+		const x = event ? (event.clientX - place.left) : (box.clientWidth / 2);
+		const y = event ? (event.clientY - place.top) : (box.clientHeight / 2);
+		const left = (box.scrollLeft + x) * zoom / view.zoom - x;
+		const top = (box.scrollTop + y) * zoom / view.zoom - y;
+		view.zoom = zoom;
+		view.hover = null;
+		select.value = zoom;
+		ACE.app.refresh();
+		box.scrollLeft = left;
+		box.scrollTop = top;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// setTool

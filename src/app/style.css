@@ -415,3 +415,13 @@ dialog::backdrop {
 	gap: 10px;
 	width: 614px;
 }
+body.grab #zoom,
+body.grab #zoom-box,
+body.grab #map {
+	cursor: grab;
+}
+#zoom-in,
+#zoom-out {
+	padding: 0 8px;
+	margin-right: 4px;
+}
