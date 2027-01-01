@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob:">
+<title>ACE</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+	<h1>ACE</h1>
+	<nav id="tabs"></nav>
+	<span class="gap"></span>
+	<button id="new">新規</button>
+	<button id="open">開く</button>
+	<button id="save">保存</button>
+	<button id="save-as">別名で</button>
+	<button id="import">画像を取り込む</button>
+	<button id="export">PNG に書き出す</button>
+	<button id="sample">見本</button>
+</header>
+
+<main>
+	<section id="left">
+		<div class="bar">
+			<b>シート</b>
+			<button data-size="8">8</button><button data-size="16">16</button><button data-size="32">32</button><button data-size="64">64</button>
+			<label><select id="cursor-w" aria-label="枠の幅"></select> × <select id="cursor-h" aria-label="枠の高さ"></select></label>
+			<label><input type="checkbox" id="grid" checked>目盛り</label>
+		</div>
+		<div id="sheet-scroll"><canvas id="sheet"></canvas></div>
+		<div class="info" id="sheet-info"></div>
+	</section>
+
+	<section id="center">
+		<div class="bar">
+			<button id="undo" title="Ctrl+Z">取り消す</button><button id="redo" title="Ctrl+Y">やり直す</button>
+			<button id="copy" title="Ctrl+C">写す</button><button id="paste" title="Ctrl+V">貼る</button><button id="erase" title="Delete">消す</button>
+			<button id="flip-x" title="H">左右反転</button><button id="flip-y" title="V">上下反転</button><button id="rotate" title="T">回す</button>
+			<button id="left" title="Shift+←">←</button><button id="right" title="Shift+→">→</button><button id="up" title="Shift+↑">↑</button><button id="down" title="Shift+↓">↓</button>
+		</div>
+		<div id="work">
+			<div id="tools">
+				<button data-tool="pen" title="B">ペン<kbd>B</kbd></button>
+				<button data-tool="line" title="L">直線<kbd>L</kbd></button>
+				<button data-tool="rect" title="R">四角<kbd>R</kbd></button>
+				<button data-tool="box" title="G">塗る四角<kbd>G</kbd></button>
+				<button data-tool="ellipse" title="E">円<kbd>E</kbd></button>
+				<button data-tool="fill" title="F">塗り<kbd>F</kbd></button>
+				<button data-tool="pick" title="I">スポイト<kbd>I</kbd></button>
+			</div>
+			<div id="zoom-box"><canvas id="zoom"></canvas></div>
+		</div>
+		<div class="info"><span id="zoom-info"></span><span class="gap"></span><label><input type="checkbox" id="right-erase">右クリックで消す（外すと、色を吸う）</label></div>
+	</section>
+
+	<section id="motion-box">
+		<div class="bar"><b>動き</b><select id="motion" aria-label="動き"></select><button id="motion-add">足す</button><button id="motion-delete">消す</button></div>
+		<canvas id="screen" width="260" height="190"></canvas>
+		<div class="bar"><button id="play">▶ 再生</button><span class="info" id="motion-info"></span><label><input type="checkbox" id="onion" checked>前のコマを透かす</label></div>
+		<div class="bar"><label>名前 <input type="text" id="motion-name"></label></div>
+		<div class="bar"><button id="frame-add" title="A">枠の中をコマに足す<kbd>A</kbd></button></div>
+		<div id="frames"></div>
+		<div class="bar">
+			<label>長さ <input type="number" id="frame-time" min="1" max="999"></label>
+			<label>X <input type="number" id="frame-dx"></label>
+			<label>Y <input type="number" id="frame-dy"></label>
+		</div>
+		<div class="bar"><button id="frame-prev">前へ</button><button id="frame-next">後ろへ</button><button id="frame-delete">コマを消す</button></div>
+		<div class="info">長さは 1/60 秒単位。X と Y は位置のずれ</div>
+	</section>
+</main>
+
+<footer>
+	<section>
+		<div class="bar"><b>パレット</b><span class="info">左で選ぶ、右で控え</span></div>
+		<canvas id="palette"></canvas>
+	</section>
+	<section>
+		<div class="bar"><b>U と V</b><span class="info">今の明るさで出せる色。隅の点は、色合いが転ぶ色</span></div>
+		<canvas id="uv"></canvas>
+	</section>
+	<section id="color-box">
+		<div class="bar"><b>色</b><span id="now" class="chip" title="今の色"></span><span id="spare" class="chip small" title="控えの色"></span><button id="swap" title="X">入れ替える<kbd>X</kbd></button></div>
+		<div class="info" id="color-info"></div>
+		<label class="wide">Y <input type="range" id="y" min="0" max="255"></label>
+		<div class="bar">
+			<label>Y <input type="number" id="y-number" min="0" max="255"></label>
+			<label>U <input type="number" id="u-number" min="0" max="15"></label>
+			<label>V <input type="number" id="v-number" min="0" max="15"></label>
+		</div>
+		<div class="warn" id="color-warn"></div>
+		<div class="bar"><button id="blend">控えの色までの間を埋める</button></div>
+		<div class="bar"><button id="assign" title="P">枠の中を、このパレットにする<kbd>P</kbd></button></div>
+	</section>
+	<section id="keys">
+		<div class="bar"><b>キー</b></div>
+		<p><kbd>F1</kbd>〜<kbd>F4</kbd> 面を切り替える</p>
+		<p><kbd>矢印</kbd> 枠を動かす　<kbd>Shift</kbd>+<kbd>矢印</kbd> 絵を1ドットずらす</p>
+		<p><kbd>H</kbd> 左右反転　<kbd>V</kbd> 上下反転　<kbd>T</kbd> 回す　<kbd>Delete</kbd> 消す</p>
+		<p><kbd>A</kbd> コマに足す　<kbd>スペース</kbd> 再生</p>
+		<p id="message" role="status"></p>
+	</section>
+</footer>
+
+<dialog id="ask"><p id="ask-text"></p><div id="ask-choices"></div></dialog>
+
+<script src="js/color.js"></script>
+<script src="js/project.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/image.js"></script>
+<script src="js/host.js"></script>
+<script src="js/app.js"></script>
+<script src="js/view_sheet.js"></script>
+<script src="js/view_zoom.js"></script>
+<script src="js/view_palette.js"></script>
+<script src="js/view_motion.js"></script>
+<script src="js/sample.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

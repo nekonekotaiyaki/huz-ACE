@@ -1,0 +1,224 @@
+/* ACE の見た目。夜の色に、機関車の金の帯 */
+:root {
+	--back: #12162a;
+	--panel: #1b2036;
+	--raise: #2a3152;
+	--line: #3a4370;
+	--text: #e6e9f5;
+	--dim: #98a1c4;
+	--gold: #ffd35a;
+}
+* {
+	box-sizing: border-box;
+}
+body {
+	margin: 0;
+	min-width: 1446px;
+	background: var(--back);
+	color: var(--text);
+	font: 13px/1.5 "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans CJK JP", sans-serif;
+	user-select: none;
+}
+header, main, footer {
+	display: flex;
+	gap: 10px;
+	padding: 8px 12px 0;
+}
+header {
+	align-items: center;
+	gap: 6px;
+	padding-bottom: 8px;
+	border-bottom: 2px solid var(--gold);
+}
+h1 {
+	margin: 0 14px 0 0;
+	font: italic 700 22px/1 Georgia, serif;
+	letter-spacing: 0.08em;
+	color: var(--gold);
+}
+.gap {
+	flex: 1;
+}
+button, select, input[type="text"], input[type="number"] {
+	padding: 3px 9px;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	background: var(--raise);
+	color: var(--text);
+	font: inherit;
+}
+button:hover:not(:disabled) {
+	border-color: var(--gold);
+}
+button:disabled, input:disabled {
+	opacity: 0.4;
+}
+button.on {
+	background: var(--gold);
+	border-color: var(--gold);
+	color: #1b1605;
+}
+:focus-visible {
+	outline: 2px solid #8fb0ff;
+	outline-offset: 1px;
+}
+kbd {
+	padding: 0 4px;
+	border: 1px solid currentColor;
+	border-radius: 3px;
+	font: 11px/1.4 Consolas, monospace;
+	opacity: 0.65;
+}
+input[type="number"] {
+	width: 52px;
+	padding: 3px 4px;
+}
+input[type="checkbox"] {
+	vertical-align: -2px;
+	accent-color: var(--gold);
+}
+.bar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 5px;
+	min-height: 28px;
+	margin-bottom: 5px;
+}
+.bar b {
+	margin-right: 4px;
+	color: var(--gold);
+}
+.info {
+	display: flex;
+	min-height: 20px;
+	color: var(--dim);
+	font-variant-numeric: tabular-nums;
+}
+canvas {
+	display: block;
+	image-rendering: pixelated;
+}
+#sheet-scroll {
+	width: 530px;
+	height: 516px;
+	overflow-y: scroll;
+	border: 1px solid var(--line);
+	background: var(--panel);
+}
+#sheet, #zoom {
+	cursor: crosshair;
+	touch-action: none;
+}
+#center .bar button {
+	padding: 3px 6px;
+}
+#work {
+	display: flex;
+	gap: 8px;
+}
+#tools {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	width: 92px;
+}
+#tools button {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 5px 5px;
+	font-size: 12px;
+	white-space: nowrap;
+}
+#zoom-box {
+	width: 514px;
+	height: 516px;
+	border: 1px solid var(--line);
+	background: #0c0f1e;
+}
+#motion-box {
+	width: 262px;
+}
+#screen {
+	margin-bottom: 6px;
+	border: 1px solid var(--line);
+}
+#frames {
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	gap: 4px;
+	height: 116px;
+	margin-bottom: 6px;
+	padding: 4px;
+	overflow-y: auto;
+	border: 1px solid var(--line);
+	background: var(--panel);
+}
+.frame {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: space-between;
+	width: 54px;
+	height: 68px;
+	padding: 4px;
+	font-size: 11px;
+	line-height: 1;
+}
+footer {
+	gap: 26px;
+	padding-bottom: 10px;
+}
+#color-box {
+	width: 260px;
+}
+.chip {
+	width: 46px;
+	height: 26px;
+	border: 1px solid #fff;
+	border-radius: 3px;
+}
+.chip.small {
+	width: 28px;
+	height: 18px;
+	border-color: #8fb0ff;
+}
+.wide {
+	display: flex;
+	gap: 8px;
+	margin-bottom: 6px;
+}
+.wide input {
+	flex: 1;
+	accent-color: var(--gold);
+}
+.warn {
+	min-height: 20px;
+	color: #ff9c8a;
+}
+#keys p {
+	margin: 0 0 6px;
+	color: var(--dim);
+}
+#keys #message {
+	max-width: 440px;
+	min-height: 42px;
+	margin-top: 14px;
+	color: var(--gold);
+}
+dialog {
+	padding: 20px 24px;
+	border: 1px solid var(--gold);
+	border-radius: 8px;
+	background: var(--panel);
+	color: var(--text);
+}
+dialog::backdrop {
+	background: rgba(0, 0, 0, 0.55);
+}
+#ask-choices {
+	display: flex;
+	gap: 8px;
+}

@@ -1,0 +1,15 @@
+{
+  "name": "huz-ace",
+  "productName": "ACE",
+  "version": "0.1.0",
+  "description": "Character editor for the HuC62 chipset (Huz Project)",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.8.3"
+  }
+}
