@@ -1,0 +1,269 @@
+//--------------------------------------------------------------------------------------------------
+// File		: view_zoom.js
+// Desc		: 真ん中の、拡大した絵。ここで点を打つ。左で打ち、右で色を吸う（消すことにもできる）
+//--------------------------------------------------------------------------------------------------
+'use strict';
+
+ACE.ZOOM_SIZE = 512;
+
+ACE.viewZoom = {
+	start: null,							// 打ち始めた点（範囲の中の座標）
+	last: null,
+	base: null,								// 打ち始める前の、範囲の絵。図形を引き直すため
+	paints: 0,								// 打っている色（点の値）
+	hover: null,
+
+	//--------------------------------------------------------------------------------------------------
+	// init
+	// Desc		: 使えるようにする
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	init() {
+		const canvas = ACE.$('zoom');
+		canvas.onpointerdown = (event) => ACE.viewZoom.onDown(event);
+		canvas.onpointermove = (event) => ACE.viewZoom.onMove(event);
+		canvas.onpointerup = () => ACE.viewZoom.onUp();
+		canvas.onpointercancel = () => ACE.viewZoom.onUp();
+		canvas.onpointerleave = () => {
+			ACE.viewZoom.hover = null;
+			ACE.viewZoom.refresh();
+		};
+		canvas.oncontextmenu = (event) => event.preventDefault();
+		for (const button of document.querySelectorAll('[data-tool]')) {
+			button.onclick = () => ACE.viewZoom.setTool(button.dataset.tool);
+		}
+		ACE.$('right-erase').onchange = () => {
+			ACE.app.rightErases = ACE.$('right-erase').checked;
+		};
+	},
+	//--------------------------------------------------------------------------------------------------
+	// setTool
+	// Desc		: 道具を持ち替える
+	// Param	: 道具
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	setTool(tool) {
+		ACE.app.tool = tool;
+		ACE.app.refresh();
+	},
+	//--------------------------------------------------------------------------------------------------
+	// scale
+	// Desc		: 拡大の倍率
+	// Param	: なし
+	// Return	: 倍率
+	//--------------------------------------------------------------------------------------------------
+	scale() {
+		const area = ACE.app.cursor();
+		return Math.floor(ACE.ZOOM_SIZE / Math.max(area.w, area.h));
+	},
+	//--------------------------------------------------------------------------------------------------
+	// toDot
+	// Desc		: マウスの位置を、範囲の中の点にする
+	// Param	: イベント
+	// Return	: { x, y, isIn }
+	//--------------------------------------------------------------------------------------------------
+	toDot(event) {
+		const canvas = ACE.$('zoom');
+		const box = canvas.getBoundingClientRect();
+		const area = ACE.app.cursor();
+		const x = Math.floor((event.clientX - box.left) * canvas.width / box.width / ACE.viewZoom.scale());
+		const y = Math.floor((event.clientY - box.top) * canvas.height / box.height / ACE.viewZoom.scale());
+		return { x: x, y: y, isIn: (x >= 0) && (y >= 0) && (x < area.w) && (y < area.h) };
+	},
+	//--------------------------------------------------------------------------------------------------
+	// put
+	// Desc		: 点を1つ打つ。透明なマスに打ったら、そのマスは、選んでいるパレットになる
+	// Param	: 範囲の中の X
+	//			: Y
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	put(x, y) {
+		const sheet = ACE.app.sheet();
+		const area = ACE.app.cursor();
+		if ((x < 0) || (y < 0) || (x >= area.w) || (y >= area.h)) {
+			return;
+		}
+		const px = area.x + x;
+		const py = area.y + y;
+		ACE.viewZoom.prepareBank(px, py);
+		sheet.dots[py * sheet.info.w + px] = ACE.viewZoom.paints;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// prepareBank
+	// Desc		: 透明なマスを、選んでいるパレットにする。絵があって、パレットが違うときは、知らせるだけ
+	// Param	: シートの X
+	//			: Y
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	prepareBank(px, py) {
+		const sheet = ACE.app.sheet();
+		const bank = ACE.app.color()[0] >> 4;
+		if ((sheet.info.colors !== 16) || (ACE.viewZoom.paints === 0) || (ACE.project.bankAt(sheet, px, py) === bank)) {
+			return;
+		}
+		const unit = sheet.info.unit;
+		const cell = { x: Math.floor(px / unit) * unit, y: Math.floor(py / unit) * unit, w: unit, h: unit };
+		if (ACE.project.isEmpty(sheet, cell)) {
+			ACE.project.setBank(sheet, cell, bank);
+		}
+		else {
+			ACE.app.message('このマスは、パレット ' + ACE.project.bankAt(sheet, px, py) + ' です。パレット ' + bank + ' に変えるなら、P を押します');
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// onDown
+	// Desc		: 押したとき
+	// Param	: イベント
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	onDown(event) {
+		const dot = ACE.viewZoom.toDot(event);
+		const sheet = ACE.app.sheet();
+		const area = ACE.app.cursor();
+		const isRight = (event.button === 2);
+		if (!dot.isIn || (ACE.app.before !== null) || (event.button === 1)) {
+			return;
+		}
+		ACE.$('zoom').setPointerCapture(event.pointerId);
+		if ((isRight && !ACE.app.rightErases) || (ACE.app.tool === 'pick')) {
+			ACE.app.setColor(ACE.project.colorAt(sheet, area.x + dot.x, area.y + dot.y));
+			return;
+		}
+
+		ACE.app.begin();
+		const color = ACE.app.color()[0];
+		ACE.viewZoom.paints = isRight ? 0 : ((sheet.info.colors === 16) ? (color & 15) : color);
+		ACE.viewZoom.start = dot;
+		ACE.viewZoom.last = dot;
+		ACE.viewZoom.base = ACE.draw.copy(sheet, area);
+		if (ACE.app.tool === 'fill') {
+			ACE.viewZoom.prepareBank(area.x + dot.x, area.y + dot.y);
+			ACE.draw.fill(sheet, area, area.x + dot.x, area.y + dot.y, ACE.viewZoom.paints);
+			ACE.viewZoom.onUp();
+			return;
+		}
+		ACE.viewZoom.stroke(dot);
+	},
+	//--------------------------------------------------------------------------------------------------
+	// onMove
+	// Desc		: 動かしたとき
+	// Param	: イベント
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	onMove(event) {
+		const dot = ACE.viewZoom.toDot(event);
+		ACE.viewZoom.hover = dot.isIn ? dot : null;
+		if (ACE.viewZoom.start !== null) {
+			ACE.viewZoom.stroke(dot);
+			return;
+		}
+		if (((event.buttons & 2) !== 0) && dot.isIn && !ACE.app.rightErases) {
+			const area = ACE.app.cursor();
+			ACE.app.setColor(ACE.project.colorAt(ACE.app.sheet(), area.x + dot.x, area.y + dot.y));
+			return;
+		}
+		ACE.viewZoom.refresh();
+	},
+	//--------------------------------------------------------------------------------------------------
+	// stroke
+	// Desc		: 今の点まで描く。図形は、元の絵に戻してから、引き直す
+	// Param	: 点
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	stroke(dot) {
+		const view = ACE.viewZoom;
+		const from = view.start;
+		if (ACE.app.tool === 'pen') {
+			ACE.draw.line(view.last.x, view.last.y, dot.x, dot.y, view.put);
+			view.last = dot;
+		}
+		else {
+			const area = ACE.app.cursor();
+			ACE.draw.paste(ACE.app.sheet(), area.x, area.y, view.base);
+			if (ACE.app.tool === 'line') {
+				ACE.draw.line(from.x, from.y, dot.x, dot.y, view.put);
+			}
+			else if (ACE.app.tool === 'ellipse') {
+				ACE.draw.ellipse(from.x, from.y, dot.x, dot.y, view.put);
+			}
+			else {
+				ACE.draw.rect(from.x, from.y, dot.x, dot.y, ACE.app.tool === 'box', view.put);
+			}
+		}
+		view.refresh();
+		ACE.viewSheet.refresh();
+	},
+	//--------------------------------------------------------------------------------------------------
+	// onUp
+	// Desc		: 離したとき
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	onUp() {
+		if (ACE.viewZoom.start !== null) {
+			ACE.viewZoom.start = null;
+			ACE.viewZoom.base = null;
+			ACE.app.end();
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// refresh
+	// Desc		: 描き直す
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	refresh() {
+		const sheet = ACE.app.sheet();
+		const area = ACE.app.cursor();
+		const canvas = ACE.$('zoom');
+		const s = ACE.viewZoom.scale();
+		if ((canvas.width !== area.w * s) || (canvas.height !== area.h * s)) {
+			canvas.width = area.w * s;
+			canvas.height = area.h * s;
+		}
+		const g = canvas.getContext('2d');
+		g.imageSmoothingEnabled = false;
+
+		// 透明なところは、市松模様
+		for (let y = 0; y < area.h; y++) {
+			for (let x = 0; x < area.w; x++) {
+				g.fillStyle = (((x >> 1) + (y >> 1)) & 1) ? '#252b46' : '#1e2339';
+				g.fillRect(x * s, y * s, s, s);
+			}
+		}
+		const ghost = ACE.viewMotion.ghost();
+		if (ghost !== null) {
+			g.globalAlpha = 0.35;
+			g.drawImage(ACE.image.toCanvas(sheet, ghost.area), ghost.dx * s, ghost.dy * s, ghost.area.w * s, ghost.area.h * s);
+			g.globalAlpha = 1;
+		}
+		g.drawImage(ACE.image.toCanvas(sheet, area), 0, 0, canvas.width, canvas.height);
+
+		// 目盛り。8ドットごとに、濃くする
+		if (ACE.viewSheet.showsGrid) {
+			for (let i = 1; i < Math.max(area.w, area.h); i++) {
+				if ((s < 6) && ((i & 7) !== 0)) {
+					continue;
+				}
+				g.fillStyle = ((i & 7) === 0) ? 'rgba(255,211,90,0.45)' : 'rgba(160,180,255,0.14)';
+				g.fillRect(i * s, 0, 1, canvas.height);
+				g.fillRect(0, i * s, canvas.width, 1);
+			}
+		}
+		const hover = ACE.viewZoom.hover;
+		if ((hover !== null) && (hover.x < area.w) && (hover.y < area.h)) {
+			g.strokeStyle = '#fff';
+			g.strokeRect(hover.x * s + 0.5, hover.y * s + 0.5, s, s);
+			const no = ACE.project.colorAt(sheet, area.x + hover.x, area.y + hover.y);
+			ACE.$('zoom-info').textContent = '（' + hover.x + ', ' + hover.y + '）　' +
+				((sheet.info.colors === 16) ? ('パレット ' + (no >> 4) + ' の ' + (no & 15)) : (no + ' 番'));
+		}
+		else {
+			ACE.$('zoom-info').textContent = area.w + '×' + area.h + '　' + s + '倍';
+		}
+		for (const button of document.querySelectorAll('[data-tool]')) {
+			button.classList.toggle('on', button.dataset.tool === ACE.app.tool);
+		}
+	}
+};
