@@ -40,7 +40,7 @@ ACE.onKey = (event) => {
 				y: () => app.step(app.redoList, app.undoList)
 			});
 			if (!isAnim && !isMap) {
-				Object.assign(commands, { c: app.copy, v: app.paste });
+				Object.assign(commands, { c: app.copy, x: app.cut, v: app.paste, a: ACE.select.all, d: ACE.select.clear });
 			}
 		}
 		if (commands[key]) {
@@ -60,6 +60,10 @@ ACE.onKey = (event) => {
 		if (isAnim && ACE.viewAnim.part()) {
 			const step = event.shiftKey ? 8 : 1;
 			ACE.viewAnim.nudgePart(dx * step, dy * step);
+		}
+		else if (!isMap && (app.tool === 'select') && (ACE.select.get() !== null)) {
+			const step = event.shiftKey ? 8 : 1;
+			ACE.select.nudge(dx * step, dy * step);
 		}
 		else if (event.shiftKey && !isAnim && !isMap) {
 			app.shift(dx, dy);
@@ -96,6 +100,7 @@ ACE.onKey = (event) => {
 		b: () => ACE.viewMap.setTool('put'), g: () => ACE.viewMap.setTool('fill'), p: () => ACE.viewMap.setTool('bank'),
 		e: () => ACE.viewMap.setTool('clear'), i: () => ACE.viewMap.setTool('pick')
 	} : {
+		m: () => ACE.viewZoom.setTool('select'), escape: ACE.select.clear,
 		b: () => ACE.viewZoom.setTool('pen'), l: () => ACE.viewZoom.setTool('line'), r: () => ACE.viewZoom.setTool('rect'),
 		g: () => ACE.viewZoom.setTool('box'), e: () => ACE.viewZoom.setTool('ellipse'), d: () => ACE.viewZoom.setTool('disc'), c: () => ACE.viewZoom.setTool('replace'), f: () => ACE.viewZoom.setTool('fill'),
 		i: () => ACE.viewZoom.setTool('pick'), t: app.rotate, p: app.assignBank, delete: app.erase

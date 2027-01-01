@@ -54,7 +54,7 @@ Character numbers count from the top of the character generator. An application 
 
 - **Planes** (F1–F4): SUP SP (HuC6270 sprites) and SUP BG (both 16 colors × 16, or 256 × 1), KING (4 × 16, 16 × 16, or 256 colors), RAINBOW (16, 32, 64, or 128 colors)
 - In every mode, the wheel (or + and -) zooms, and dragging with the middle button scrolls. In dot and map mode, Space + drag scrolls too
-- **Dot mode** (F5): move the frame on the sheet to choose what to edit. Left click draws, right click picks a color (or erases, if you prefer). Lines, boxes, ellipses, fill, color replacement, flip, rotate, 1-dot shift
+- **Dot mode** (F5): move the frame on the sheet to choose what to edit. Left click draws, right click picks a color (or erases, if you prefer). Select (M) picks any rectangle: drag to move it, Alt + drag to copy it, and drawing stays inside it until Esc. Lines, boxes, ellipses, fill, color replacement, flip, rotate, 1-dot shift
 - **Animation mode** (F6): place the frame contents as parts and layer them. Each part has its position, flips, palette row and order. Changing the row cell by cell makes a palette animation
 - **Map mode** (F7): stamp the frame contents to lay out characters. Right click picks up what is there. "全部を並べる" lays out the whole sheet as it looks
 - **Palette:** the selected row is shown large, with numbers. Make a color with the Y, U and V sliders, or from RGB. Click two colors in a row to swap their places, make a gradient between them, or sort the range by brightness or hue. Dots can be renumbered along, so that the picture keeps its look. Each row can be labeled for SP or BG

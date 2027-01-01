@@ -117,6 +117,15 @@ ACE.app = {
 		return cursor;
 	},
 	//--------------------------------------------------------------------------------------------------
+	// target
+	// Desc		: 反転、消す、写すなどの、働く範囲
+	// Param	: なし
+	// Return	: 選んだ範囲。なければ、枠
+	//--------------------------------------------------------------------------------------------------
+	target() {
+		return ACE.select.get() || ACE.app.cursor();
+	},
+	//--------------------------------------------------------------------------------------------------
 	// color
 	// Desc		: 選んでいる色。[0] が今の色、[1] が2色目
 	// Param	: なし
@@ -884,7 +893,8 @@ ACE.app = {
 			ACE.viewAnim.flipPart(isX);
 			return;
 		}
-		ACE.app.edit((sheet, area) => ACE.draw.remap(sheet, area, (x, y) => isX ? [area.w - 1 - x, y] : [x, area.h - 1 - y]));
+		const area = ACE.app.target();
+		ACE.app.edit((sheet) => ACE.draw.remap(sheet, area, (x, y) => isX ? [area.w - 1 - x, y] : [x, area.h - 1 - y]));
 	},
 	//--------------------------------------------------------------------------------------------------
 	// rotate
@@ -893,7 +903,7 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	rotate() {
-		const area = ACE.app.cursor();
+		const area = ACE.app.target();
 		if (area.w !== area.h) {
 			ACE.app.message('回せるのは、範囲が正方形のときだけです');
 			return;
@@ -908,7 +918,8 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	shift(dx, dy) {
-		ACE.app.edit((sheet, area) => ACE.draw.remap(sheet, area, (x, y) => [(x - dx + area.w) % area.w, (y - dy + area.h) % area.h]));
+		const area = ACE.app.target();
+		ACE.app.edit((sheet) => ACE.draw.remap(sheet, area, (x, y) => [(x - dx + area.w) % area.w, (y - dy + area.h) % area.h]));
 	},
 	//--------------------------------------------------------------------------------------------------
 	// assignBank
@@ -918,7 +929,7 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	assignBank() {
 		if (ACE.project.isBanked(ACE.app.sheet().info)) {
-			ACE.app.edit((sheet, area) => ACE.project.setBank(sheet, area, ACE.app.bank()));
+			ACE.app.edit((sheet) => ACE.project.setBank(sheet, ACE.app.target(), ACE.app.bank()));
 		}
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -928,8 +939,24 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	copy() {
+		const area = ACE.select.get();
+		if (area !== null) {
+			ACE.app.clip = ACE.select.copy(ACE.app.sheet(), area);
+			ACE.app.message(area.w + '×' + area.h + ' を写しました。貼ると、動かせます');
+			return;
+		}
 		ACE.app.clip = ACE.draw.copy(ACE.app.sheet(), ACE.app.cursor());
 		ACE.app.message(ACE.app.clip.w + '×' + ACE.app.clip.h + ' を写しました。貼りたい場所へ枠を動かして、貼り付けます');
+	},
+	//--------------------------------------------------------------------------------------------------
+	// cut
+	// Desc		: 選んだ範囲か枠の中を、写して消す
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	cut() {
+		ACE.app.copy();
+		ACE.app.erase();
 	},
 	//--------------------------------------------------------------------------------------------------
 	// paste
@@ -938,7 +965,10 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	paste() {
-		if (ACE.app.clip !== null) {
+		if ((ACE.app.clip !== null) && ACE.app.clip.isFree) {
+			ACE.select.paste(ACE.app.clip);
+		}
+		else if (ACE.app.clip !== null) {
 			let isMixed = false;
 			ACE.app.edit((sheet, area) => {
 				isMixed = ACE.draw.paste(sheet, area.x, area.y, ACE.app.clip);
@@ -955,7 +985,8 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	erase() {
-		ACE.app.edit((sheet, area) => ACE.draw.rect(area.x, area.y, area.x + area.w - 1, area.y + area.h - 1, true, (x, y) => {
+		const area = ACE.app.target();
+		ACE.app.edit((sheet) => ACE.draw.rect(area.x, area.y, area.x + area.w - 1, area.y + area.h - 1, true, (x, y) => {
 			sheet.dots[y * sheet.info.w + x] = 0;
 		}));
 	},
