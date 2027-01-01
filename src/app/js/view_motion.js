@@ -18,6 +18,7 @@ ACE.viewAnim = {
 	playNo: 0,								// 再生しているコマ
 	playTime: 0,							// そのコマを出してからの時間（1/60 秒）
 	lastClock: 0,
+	pan: { x: 0, y: 0 },					// 画面を送った量
 	drag: null,								// 部品を動かしている途中なら、{ x, y, dx, dy }
 
 	//--------------------------------------------------------------------------------------------------
@@ -87,6 +88,7 @@ ACE.viewAnim = {
 		ACE.$('onion').onchange = () => ACE.app.refresh();
 		ACE.$('stage-zoom').onchange = () => {
 			view.zoom = Number(ACE.$('stage-zoom').value);
+			view.pan = { x: 0, y: 0 };
 			ACE.app.refresh();
 		};
 
@@ -95,7 +97,40 @@ ACE.viewAnim = {
 		stage.onpointermove = (event) => view.onMove(event);
 		stage.onpointerup = () => view.onUp();
 		stage.onpointercancel = () => view.onUp();
+		let from = null;
+		ACE.grab.attach(stage, {
+			zoom: view.zoomBy,
+			start() {
+				from = view.pan;
+			},
+			move(dx, dy) {
+				view.pan = { x: from.x + Math.round(dx), y: from.y + Math.round(dy) };
+				view.refresh();
+			}
+		});
 		requestAnimationFrame(view.tick);
+	},
+	//--------------------------------------------------------------------------------------------------
+	// zoomBy
+	// Desc		: 1段、拡大か縮小をする。マウスの下は、同じ場所に残す
+	// Param	: 1 なら拡大、-1 なら縮小
+	//			: イベント。null なら、基準の点を中心にする
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	zoomBy(step, event) {
+		const view = ACE.viewAnim;
+		const select = ACE.$('stage-zoom');
+		const zoom = ACE.grab.next(Array.from(select.options, (option) => Number(option.value)), view.zoom, step);
+		const box = ACE.$('stage').getBoundingClientRect();
+		const [ox, oy] = view.origin();
+		if (event) {
+			const x = event.clientX - box.left - ox;
+			const y = event.clientY - box.top - oy;
+			view.pan = { x: Math.round(view.pan.x + x - x * zoom / view.zoom), y: Math.round(view.pan.y + y - y * zoom / view.zoom) };
+		}
+		view.zoom = zoom;
+		select.value = zoom;
+		ACE.app.refresh();
 	},
 	//--------------------------------------------------------------------------------------------------
 	// motion
@@ -322,7 +357,8 @@ ACE.viewAnim = {
 	// Return	: [X, Y]
 	//--------------------------------------------------------------------------------------------------
 	origin() {
-		return [ACE.STAGE_W / 2, Math.round(ACE.STAGE_H * 0.75)];
+		const pan = ACE.viewAnim.pan;
+		return [ACE.STAGE_W / 2 + pan.x, Math.round(ACE.STAGE_H * 0.75) + pan.y];
 	},
 	//--------------------------------------------------------------------------------------------------
 	// onDown

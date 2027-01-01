@@ -45,7 +45,7 @@
 			<span id="anim-tools">
 			<button id="play">▶ 再生</button><span class="info" id="motion-info"></span>
 			<label><input type="checkbox" id="onion" checked>前のコマを透かす</label>
-			<label>倍率 <select id="stage-zoom"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>6</option></select></label>
+			<label>倍率 <select id="stage-zoom"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option></select></label>
 			</span>
 		</div>
 		<div id="work">
@@ -67,7 +67,7 @@
 			</div>
 			<div>
 				<div id="zoom-box"><canvas id="zoom"></canvas></div>
-				<div class="info"><span id="zoom-info"></span><span class="gap"></span><label><input type="checkbox" id="right-erase">右クリックで消す（外すと、色を吸う）</label></div>
+				<div class="info"><button id="zoom-out" title="縮小（-）" aria-label="縮小">－</button><button id="zoom-in" title="拡大（+）" aria-label="拡大">＋</button> <span id="zoom-info"></span><span class="gap"></span><label><input type="checkbox" id="right-erase">右クリックで消す（外すと、色を吸う）</label></div>
 			</div>
 		</div>
 		<div id="map-box" hidden>
@@ -150,6 +150,7 @@
 	<p><kbd>A</kbd> 部品を置く　<kbd>N</kbd> コマを足す　<kbd>スペース</kbd> 再生　<kbd>Delete</kbd> 消す</p>
 	<p><kbd>Ctrl</kbd> + <kbd>Z</kbd> 取り消す　<kbd>Y</kbd> やり直す　<kbd>C</kbd> 写す　<kbd>V</kbd> 貼る　<kbd>S</kbd> 保存　<kbd>O</kbd> 開く</p>
 	<p>マップ: <kbd>B</kbd> 置く　<kbd>G</kbd> 敷く　<kbd>P</kbd> 色だけ　<kbd>E</kbd> 消す　<kbd>I</kbd> 吸う（右クリックでも）</p>
+	<p>拡大: <kbd>ホイール</kbd> か <kbd>+</kbd> <kbd>-</kbd>　送る: <kbd>真ん中のボタン</kbd> か <kbd>スペース</kbd> を押しながらドラッグ（アニメーションでは、真ん中のボタンだけ）</p>
 	<form method="dialog"><button>閉じる</button></form>
 </dialog>
 
@@ -182,6 +183,7 @@
 <script src="js/app.js"></script>
 <script src="js/view_data.js"></script>
 <script src="js/view_sheet.js"></script>
+<script src="js/grab.js"></script>
 <script src="js/view_zoom.js"></script>
 <script src="js/view_palette.js"></script>
 <script src="js/view_motion.js"></script>

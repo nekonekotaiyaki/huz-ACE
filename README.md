@@ -53,6 +53,7 @@ Character numbers count from the top of the character generator. An application 
 "Save" (保存) puts everything in one `.ace` file. Single files are read and written with the buttons on the right.
 
 - **Planes** (F1–F4): SUP SP (HuC6270 sprites) and SUP BG (both 16 colors × 16, or 256 × 1), KING (4 × 16, 16 × 16, or 256 colors), RAINBOW (16, 32, 64, or 128 colors)
+- In every mode, the wheel (or + and -) zooms, and dragging with the middle button scrolls. In dot and map mode, Space + drag scrolls too
 - **Dot mode** (F5): move the frame on the sheet to choose what to edit. Left click draws, right click picks a color (or erases, if you prefer). Lines, boxes, ellipses, fill, color replacement, flip, rotate, 1-dot shift
 - **Animation mode** (F6): place the frame contents as parts and layer them. Each part has its position, flips, palette row and order. Changing the row cell by cell makes a palette animation
 - **Map mode** (F7): stamp the frame contents to lay out characters. Right click picks up what is there. "全部を並べる" lays out the whole sheet as it looks

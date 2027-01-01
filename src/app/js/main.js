@@ -72,6 +72,17 @@ ACE.onKey = (event) => {
 		}
 		return;
 	}
+	const zooms = { '+': 1, ';': 1, '=': 1, '-': -1 };		// 「;」と「=」は、Shift なしの「+」
+	if (zooms[key]) {
+		event.preventDefault();
+		(isAnim ? ACE.viewAnim : (isMap ? ACE.viewMap : ACE.viewZoom)).zoomBy(zooms[key], null);
+		return;
+	}
+	if ((key === ' ') && !isAnim) {
+		event.preventDefault();
+		ACE.grab.setSpace(true);
+		return;
+	}
 	const stepColor = (step) => app.setColor((app.color()[0] + step + ACE.viewPalette.count()) % ACE.viewPalette.count());
 	const common = {
 		',': () => stepColor(-1), '.': () => stepColor(1), x: app.swapColor
@@ -144,6 +155,7 @@ ACE.start = () => {
 		app.load(app.project, null, '名前なし.ace');
 	}
 	document.addEventListener('keydown', ACE.onKey);
+	ACE.grab.init();
 	window.addEventListener('beforeunload', (event) => {
 		app.store();
 		if (!ACE.host.native && app.isDirty) {
