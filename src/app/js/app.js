@@ -753,7 +753,7 @@ ACE.app = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// setCursor
-	// Desc		: 編集する範囲を決める。シートからはみ出さないようにする。SUP SP では、128 の線もまたがない
+	// Desc		: 編集する範囲を決める。シートからはみ出さないようにする。動く刻みは、どの面も 8 ドット。SUP SP では、128 の線もまたがない
 	// Param	: X
 	//			: Y
 	//			: 幅（省くと今のまま）
@@ -771,7 +771,7 @@ ACE.app = {
 		cursor.w = Math.min(info.w, w || cursor.w);
 		cursor.h = Math.min(info.h, h || cursor.h);
 		const fit = (at, now, size, limit) => {
-			const to = Math.max(0, Math.min(limit - size, Math.floor(at / info.unit) * info.unit));
+			const to = Math.max(0, Math.min(limit - size, Math.floor(at / ACE.CELL) * ACE.CELL));
 			return (info.id === 'sprite') ? ACE.app.keepInBlock(to, isStep ? now : -1, size) : to;
 		};
 		cursor.x = fit(x, cursor.x, cursor.w, info.w);
@@ -870,7 +870,13 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	paste() {
 		if (ACE.app.clip !== null) {
-			ACE.app.edit((sheet, area) => ACE.draw.paste(sheet, area.x, area.y, ACE.app.clip));
+			let isMixed = false;
+			ACE.app.edit((sheet, area) => {
+				isMixed = ACE.draw.paste(sheet, area.x, area.y, ACE.app.clip);
+			});
+			if (isMixed) {
+				ACE.app.message('スプライトは 16×16 ごとにパレット1本なので、多いほうのパレットにそろえました');
+			}
 		}
 	},
 	//--------------------------------------------------------------------------------------------------

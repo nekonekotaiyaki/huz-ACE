@@ -165,7 +165,7 @@ ACE.draw = {
 	//			: X
 	//			: Y
 	//			: 写したもの
-	// Return	: なし
+	// Return	: 1つのスプライトの中で、パレットが混ざって、そろえ直したら true
 	//--------------------------------------------------------------------------------------------------
 	paste(sheet, px, py, clip) {
 		const mask = sheet.info.colors - 1;
@@ -181,7 +181,42 @@ ACE.draw = {
 					sheet.banks[((py + y) >> 3) * (sheet.info.w >> 3) + ((px + x) >> 3)] = bank;
 				}
 			}
+			return ACE.draw.unifyBanks(sheet, { x: px, y: py, w: clip.w, h: clip.h });
 		}
+		return false;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// unifyBanks
+	// Desc		: 16x16 で1本のパレットを使う面（スプライト）で、1つの中に混ざったパレットを、点の多いほうにそろえる
+	// Param	: シート
+	//			: 四角
+	// Return	: 絵のあるところが混ざっていたら true
+	//--------------------------------------------------------------------------------------------------
+	unifyBanks(sheet, area) {
+		const unit = sheet.info.unit;
+		let isMixed = false;
+		if (unit === ACE.CELL) {
+			return false;
+		}
+		for (let top = area.y - area.y % unit; top < Math.min(sheet.info.h, area.y + area.h); top += unit) {
+			for (let left = area.x - area.x % unit; left < Math.min(sheet.info.w, area.x + area.w); left += unit) {
+				const counts = new Array(16).fill(0);
+				for (let i = 0; i < unit * unit; i++) {
+					const x = left + i % unit;
+					const y = top + Math.floor(i / unit);
+					counts[ACE.project.bankAt(sheet, x, y)] += (sheet.dots[y * sheet.info.w + x] !== 0) ? 1 : 0;
+				}
+				const most = Math.max(...counts);
+				if (most > 0) {
+					ACE.project.setBank(sheet, { x: left, y: top, w: unit, h: unit }, counts.indexOf(most));
+					isMixed = isMixed || (counts.filter((count) => count > 0).length > 1);
+				}
+				else {
+					ACE.project.setBank(sheet, { x: left, y: top, w: unit, h: unit }, ACE.project.bankAt(sheet, Math.max(left, area.x), Math.max(top, area.y)));
+				}
+			}
+		}
+		return isMixed;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// remap
