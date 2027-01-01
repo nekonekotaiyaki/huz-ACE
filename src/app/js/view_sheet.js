@@ -75,7 +75,7 @@ ACE.viewSheet = {
 		g.imageSmoothingEnabled = false;
 		g.fillStyle = '#1b2036';
 		g.fillRect(0, 0, canvas.width, canvas.height);
-		g.drawImage(ACE.image.toCanvas(sheet, ACE.viewAnim.colorsOf(sheet), { x: 0, y: 0, w: info.w, h: info.h }), 0, 0, canvas.width, canvas.height);
+		g.drawImage(ACE.image.toCanvas(sheet, ACE.stage.colorsOf(sheet), { x: 0, y: 0, w: info.w, h: info.h }), 0, 0, canvas.width, canvas.height);
 
 		if (ACE.viewSheet.showsGrid) {
 			g.fillStyle = 'rgba(160,180,255,0.16)';
@@ -108,7 +108,7 @@ ACE.viewSheet = {
 		}
 		document.querySelectorAll('#tabs button').forEach((button, no) => {
 			button.classList.toggle('on', ACE.PLANES[no].id === info.id);
-			button.disabled = ((ACE.app.mode === 'anim') && (ACE.PLANES[no].id !== 'sprite')) ||
+			button.disabled = (ACE.app.isAnimating() && (ACE.PLANES[no].id !== 'sprite')) ||
 				((ACE.app.mode === 'map') && !ACE.map.isUsable(ACE.PLANES[no]));
 		});
 		let text = info.chip + '　' + info.w + '×' + info.h + '　' + info.colors + '色　（' + area.x + ', ' + area.y + '）';

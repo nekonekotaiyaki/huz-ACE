@@ -9,7 +9,7 @@
 <body>
 <header>
 	<h1>ACE</h1>
-	<nav><button id="mode-dot"><kbd>F5</kbd> ドット</button><button id="mode-anim"><kbd>F6</kbd> アニメーション</button><button id="mode-map"><kbd>F7</kbd> マップ</button></nav>
+	<nav><button id="mode-dot"><kbd>F5</kbd> ドット</button><button id="mode-form"><kbd>F6</kbd> フォーム</button><button id="mode-anim"><kbd>F7</kbd> アニメ</button><button id="mode-map"><kbd>F8</kbd> マップ</button></nav>
 	<nav id="tabs"></nav>
 	<span class="gap"></span>
 	<button id="new">新規</button>
@@ -43,8 +43,9 @@
 			<button id="shift-left" title="Shift+←">←</button><button id="shift-right" title="Shift+→">→</button><button id="shift-up" title="Shift+↑">↑</button><button id="shift-down" title="Shift+↓">↓</button>
 			</span>
 			<span id="anim-tools">
-			<button id="play">▶ 再生</button><span class="info" id="motion-info"></span>
-			<label><input type="checkbox" id="onion" checked>前のコマを透かす</label>
+			<span id="play-tools"><button id="play">▶ 再生</button> <span class="info" id="motion-info"></span></span>
+			<label id="magnet-label" title="動かした部品が、ほかの部品の端や、基準の線に近づくと、くっつく"><input type="checkbox" id="magnet">マグネット</label>
+			<label><input type="checkbox" id="onion" checked>1つ前を透かす</label>
 			<label>倍率 <select id="stage-zoom"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option></select></label>
 			</span>
 		</div>
@@ -82,12 +83,19 @@
 		</div>
 		<div id="stage-box" hidden>
 			<canvas id="stage" width="512" height="480"></canvas>
-			<div id="frame-box">
+			<div id="form-box" class="stage-side">
+				<div class="bar"><b>フォーム</b></div>
+				<div class="bar"><input type="text" id="form-name" aria-label="フォームの名前"></div>
+				<div id="forms" class="thumbs"></div>
+			</div>
+			<div id="frame-box" class="stage-side">
 				<div class="bar"><b>動き</b><select id="motion" aria-label="動き"></select><button id="motion-add">足す</button><button id="motion-delete">消す</button></div>
 				<div class="bar"><input type="text" id="motion-name" aria-label="動きの名前"></div>
-				<div id="frames"></div>
+				<div class="bar"><label title="0 なら、ずっと繰り返す">回数 <input type="number" id="motion-loop" min="0" max="999"></label></div>
+				<div id="frames" class="thumbs"></div>
 			</div>
-			<div class="bar" id="frame-tools"><button id="frame-add" title="N">今のコマを写して足す<kbd>N</kbd></button><label>長さ <input type="number" id="frame-time" min="1" max="999"></label><button id="frame-prev">前へ</button><button id="frame-next">後ろへ</button><button id="frame-delete">コマを消す</button></div>
+			<div class="bar stage-bar" id="form-tools"><button id="form-add" title="今のフォームを写して足す（N）">写して足す<kbd>N</kbd></button><button id="form-new">空を足す</button><button id="form-prev">前へ</button><button id="form-next">後ろへ</button><button id="form-delete">消す</button><button id="form-foot" title="選んだ部品（なければ全部）の足もとを、十字に合わせる">足もとを合わせる</button><button id="form-center" title="選んだ部品（なければ全部）の真ん中を、十字に合わせる">真ん中に</button></div>
+			<div class="bar stage-bar" id="frame-tools"><button id="frame-add" title="今のコマを写して足す（N）">写して足す<kbd>N</kbd></button><label>長さ <input type="number" id="frame-time" min="1" max="999"></label><label>X <input type="number" id="frame-dx"></label><label>Y <input type="number" id="frame-dy"></label><button id="frame-prev">前へ</button><button id="frame-next">後ろへ</button><button id="frame-delete">消す</button></div>
 		</div>
 	</section>
 
@@ -97,8 +105,13 @@
 		<div id="data-anm"></div>
 		<div id="data-clpk"></div>
 		<div id="data-tmap"></div>
+		<div id="use-box">
+			<div class="bar"><b>フォーム</b><span class="info">押すと、コマに足す</span></div>
+			<div id="uses" class="thumbs"></div>
+			<div class="bar"><span class="info">今のコマ</span><select id="frame-form" aria-label="今のコマのフォーム"></select><button id="frame-edit">直す</button></div>
+		</div>
 		<div id="part-box">
-			<div class="bar"><b>部品</b><button id="part-add" title="A">枠の中を置く<kbd>A</kbd></button></div>
+			<div class="bar"><b>部品</b><button id="part-add" title="左の枠の中を、部品として置く（A）">枠の中を置く<kbd>A</kbd></button><select id="part-base" aria-label="置く場所"><option value="foot">足もと</option><option value="center">真ん中</option></select></div>
 			<div id="parts"></div>
 			<div class="bar tight"><button id="part-front">手前へ</button><button id="part-back">奥へ</button><button id="part-flip-x" title="左右反転（H）">左右</button><button id="part-flip-y" title="上下反転（V）">上下</button><button id="part-delete" title="Delete">消す</button></div>
 			<div class="bar tight"><label>X <input type="number" id="part-dx"></label><label>Y <input type="number" id="part-dy"></label><select id="part-bank" aria-label="部品のパレット"></select></div>
@@ -144,15 +157,16 @@
 
 <dialog id="keys">
 	<h2>キー</h2>
-	<p><kbd>F1</kbd>〜<kbd>F4</kbd> 面を切り替える　<kbd>F5</kbd> ドット　<kbd>F6</kbd> アニメーション　<kbd>F7</kbd> マップ</p>
+	<p><kbd>F1</kbd>〜<kbd>F4</kbd> 面を切り替える　<kbd>F5</kbd> ドット　<kbd>F6</kbd> フォーム　<kbd>F7</kbd> アニメ　<kbd>F8</kbd> マップ</p>
 	<p><kbd>,</kbd> <kbd>.</kbd> 前の色、次の色　<kbd>X</kbd> 2色目と持ち替える</p>
-	<p><kbd>矢印</kbd> 枠か、選んでいる部品を動かす　<kbd>Shift</kbd> + <kbd>矢印</kbd> 枠の中の絵を1ドットずらす</p>
+	<p><kbd>矢印</kbd> 枠か、選んでいる部品、コマを動かす　<kbd>Shift</kbd> + <kbd>矢印</kbd> 枠の中の絵を1ドットずらす</p>
 	<p><kbd>H</kbd> 左右反転　<kbd>V</kbd> 上下反転　<kbd>T</kbd> 回す　<kbd>P</kbd> 枠の中を、選んでいるパレットにする</p>
-	<p><kbd>A</kbd> 部品を置く　<kbd>N</kbd> コマを足す　<kbd>スペース</kbd> 再生　<kbd>Delete</kbd> 消す</p>
+	<p>フォーム: <kbd>A</kbd> 部品を置く　<kbd>N</kbd> 写して足す　<kbd>Shift</kbd> + <kbd>クリック</kbd> いくつも選ぶ　<kbd>右クリック</kbd> 重なった部品を順に選ぶ　<kbd>Ctrl</kbd> + <kbd>C</kbd> <kbd>V</kbd> 部品を写す、貼る</p>
+	<p>アニメ: <kbd>N</kbd> コマを写して足す　<kbd>スペース</kbd> 再生　<kbd>Delete</kbd> コマを消す</p>
 	<p><kbd>Ctrl</kbd> + <kbd>Z</kbd> 取り消す　<kbd>Y</kbd> やり直す　<kbd>C</kbd> 写す　<kbd>V</kbd> 貼る　<kbd>S</kbd> 保存　<kbd>O</kbd> 開く</p>
 	<p>範囲: <kbd>M</kbd> 選ぶ　<kbd>ドラッグ</kbd> 動かす　<kbd>Alt</kbd> + <kbd>ドラッグ</kbd> 写して動かす　<kbd>矢印</kbd> 1ドット（<kbd>Shift</kbd> で8）　<kbd>Ctrl</kbd> + <kbd>A</kbd> 枠の全部　<kbd>X</kbd> 切り取る　<kbd>Esc</kbd> 外す</p>
 	<p>マップ: <kbd>B</kbd> 置く　<kbd>G</kbd> 敷く　<kbd>P</kbd> 色だけ　<kbd>E</kbd> 消す　<kbd>I</kbd> 吸う（右クリックでも）</p>
-	<p>拡大: <kbd>ホイール</kbd> か <kbd>+</kbd> <kbd>-</kbd>　送る: <kbd>真ん中のボタン</kbd> か <kbd>スペース</kbd> を押しながらドラッグ（アニメーションでは、真ん中のボタンだけ）</p>
+	<p>拡大: <kbd>ホイール</kbd> か <kbd>+</kbd> <kbd>-</kbd>　送る: <kbd>真ん中のボタン</kbd> か <kbd>スペース</kbd> を押しながらドラッグ（アニメでは、真ん中のボタンだけ）</p>
 	<form method="dialog"><button>閉じる</button></form>
 </dialog>
 
@@ -189,6 +203,8 @@
 <script src="js/select.js"></script>
 <script src="js/view_zoom.js"></script>
 <script src="js/view_palette.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/view_form.js"></script>
 <script src="js/view_motion.js"></script>
 <script src="js/view_scene.js"></script>
 <script src="js/view_map.js"></script>

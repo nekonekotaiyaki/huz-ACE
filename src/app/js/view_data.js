@@ -83,10 +83,9 @@ ACE.viewData = {
 			new Option(((n <= 16) && (sheetInfo.id !== 'rainbow')) ? (n + '色 × 16本') : (n + '色 × 1本'), n, false, n === sheetInfo.colors)));
 		ACE.$('sheet-colors').disabled = (sheetInfo.choices.length < 2);
 		ACE.$('mode-dot').classList.toggle('on', ACE.app.mode === 'dot');
+		ACE.$('mode-form').classList.toggle('on', ACE.app.mode === 'form');
 		ACE.$('mode-anim').classList.toggle('on', ACE.app.mode === 'anim');
-		ACE.$('anim-tools').hidden = (ACE.app.mode !== 'anim');
 		ACE.$('dot-tools').hidden = (ACE.app.mode !== 'dot');
-		ACE.$('part-box').hidden = (ACE.app.mode !== 'anim');
 		ACE.$('data-clpk').hidden = (ACE.app.mode !== 'dot');
 		ACE.$('data-anm').hidden = (ACE.app.mode === 'map');
 		ACE.$('data-tmap').hidden = (ACE.app.mode !== 'map');

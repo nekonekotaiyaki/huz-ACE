@@ -436,7 +436,7 @@ ACE.viewPalette = {
 		if (!ACE.viewPalette.isBanked()) {
 			return ACE.COLOR_MAX;
 		}
-		return (ACE.app.mode === 'anim') ? ACE.BANK : ACE.app.sheet().info.colors;
+		return ACE.app.isAnimating() ? ACE.BANK : ACE.app.sheet().info.colors;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// bankOf
@@ -454,7 +454,7 @@ ACE.viewPalette = {
 	// Return	: そうなら true
 	//--------------------------------------------------------------------------------------------------
 	isBanked() {
-		return (ACE.app.mode === 'anim') || ACE.project.isBanked(ACE.app.sheet().info);
+		return ACE.app.isAnimating() || ACE.project.isBanked(ACE.app.sheet().info);
 	},
 	//--------------------------------------------------------------------------------------------------
 	// nextUse
