@@ -110,7 +110,7 @@ canvas {
 	cursor: crosshair;
 	touch-action: none;
 }
-#center .bar button {
+#work-box .bar button {
 	padding: 3px 6px;
 }
 #work {
