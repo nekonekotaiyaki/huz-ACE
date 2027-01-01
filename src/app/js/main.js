@@ -14,18 +14,19 @@ ACE.onKey = (event) => {
 	const app = ACE.app;
 	const key = event.key.toLowerCase();
 	const isAnim = (app.mode === 'anim');
+	const isMap = (app.mode === 'map');
 	const isTyping = (event.target.tagName === 'INPUT') && ((event.target.type === 'text') || (event.target.type === 'number'));
-	if (ACE.$('ask').open || ACE.$('keys').open) {
+	if (ACE.$('ask').open || ACE.$('keys').open || ACE.$('scene').open) {
 		return;
 	}
-	if (/^f[1-6]$/.test(key)) {
+	if (/^f[1-7]$/.test(key)) {
 		const no = Number(key[1]);
 		event.preventDefault();
 		if (no <= 4) {
 			app.selectPlane(no - 1);
 		}
 		else {
-			app.setMode((no === 5) ? 'dot' : 'anim');
+			app.setMode(['dot', 'anim', 'map'][no - 5]);
 		}
 		return;
 	}
@@ -38,7 +39,7 @@ ACE.onKey = (event) => {
 				z: () => event.shiftKey ? app.step(app.redoList, app.undoList) : app.step(app.undoList, app.redoList),
 				y: () => app.step(app.redoList, app.undoList)
 			});
-			if (!isAnim) {
+			if (!isAnim && !isMap) {
 				Object.assign(commands, { c: app.copy, v: app.paste });
 			}
 		}
@@ -60,7 +61,7 @@ ACE.onKey = (event) => {
 			const step = event.shiftKey ? 8 : 1;
 			ACE.viewAnim.nudgePart(dx * step, dy * step);
 		}
-		else if (event.shiftKey && !isAnim) {
+		else if (event.shiftKey && !isAnim && !isMap) {
 			app.shift(dx, dy);
 		}
 		else {
@@ -73,10 +74,16 @@ ACE.onKey = (event) => {
 	}
 	const stepColor = (step) => app.setColor((app.color()[0] + step + ACE.viewPalette.count()) % ACE.viewPalette.count());
 	const common = {
-		',': () => stepColor(-1), '.': () => stepColor(1), x: app.swapColor, h: () => app.flip(true), v: () => app.flip(false)
+		',': () => stepColor(-1), '.': () => stepColor(1), x: app.swapColor
 	};
+	if (!isMap) {
+		Object.assign(common, { h: () => app.flip(true), v: () => app.flip(false) });
+	}
 	const commands = Object.assign(common, isAnim ? {
 		a: ACE.viewAnim.addPart, n: ACE.viewAnim.addFrame, ' ': ACE.viewAnim.togglePlay, delete: ACE.viewAnim.deletePart
+	} : isMap ? {
+		b: () => ACE.viewMap.setTool('put'), g: () => ACE.viewMap.setTool('fill'), p: () => ACE.viewMap.setTool('bank'),
+		e: () => ACE.viewMap.setTool('clear'), i: () => ACE.viewMap.setTool('pick')
 	} : {
 		b: () => ACE.viewZoom.setTool('pen'), l: () => ACE.viewZoom.setTool('line'), r: () => ACE.viewZoom.setTool('rect'),
 		g: () => ACE.viewZoom.setTool('box'), e: () => ACE.viewZoom.setTool('ellipse'), d: () => ACE.viewZoom.setTool('disc'), c: () => ACE.viewZoom.setTool('replace'), f: () => ACE.viewZoom.setTool('fill'),
@@ -104,7 +111,7 @@ ACE.start = () => {
 		ACE.$('tabs').append(button);
 	});
 	const commands = {
-		'mode-dot': () => app.setMode('dot'), 'mode-anim': () => app.setMode('anim'),
+		'mode-dot': () => app.setMode('dot'), 'mode-anim': () => app.setMode('anim'), 'mode-map': () => app.setMode('map'),
 		new: app.create, open: app.open, save: () => app.save(false), 'save-as': () => app.save(true), sample: app.openSample,
 		import: app.importImage, export: app.exportImage,
 		undo: () => app.step(app.undoList, app.redoList), redo: () => app.step(app.redoList, app.undoList),
@@ -129,7 +136,7 @@ ACE.start = () => {
 		}
 	});
 	app.project = ACE.project.create();
-	for (const view of [ACE.viewData, ACE.viewSheet, ACE.viewZoom, ACE.viewPalette, ACE.viewAnim, ACE.viewScene]) {
+	for (const view of [ACE.viewData, ACE.viewSheet, ACE.viewZoom, ACE.viewPalette, ACE.viewAnim, ACE.viewScene, ACE.viewMap]) {
 		view.init();
 		app.views.push(view);
 	}

@@ -9,7 +9,7 @@
 <body>
 <header>
 	<h1>ACE</h1>
-	<nav><button id="mode-dot"><kbd>F5</kbd> ドット</button><button id="mode-anim"><kbd>F6</kbd> アニメーション</button></nav>
+	<nav><button id="mode-dot"><kbd>F5</kbd> ドット</button><button id="mode-anim"><kbd>F6</kbd> アニメーション</button><button id="mode-map"><kbd>F7</kbd> マップ</button></nav>
 	<nav id="tabs"></nav>
 	<span class="gap"></span>
 	<button id="new">新規</button>
@@ -70,6 +70,15 @@
 				<div class="info"><span id="zoom-info"></span><span class="gap"></span><label><input type="checkbox" id="right-erase">右クリックで消す（外すと、色を吸う）</label></div>
 			</div>
 		</div>
+		<div id="map-box" hidden>
+			<div class="bar">
+				<button data-map-tool="put" title="左の枠の中を、判子のように置く（B）">置く<kbd>B</kbd></button><button data-map-tool="fill" title="引いた四角に、敷き詰める（G）">敷く<kbd>G</kbd></button><button data-map-tool="bank" title="パレットの番号だけを変える（P）">色だけ<kbd>P</kbd></button><button data-map-tool="clear" title="0番にする（E）">消す<kbd>E</kbd></button><button data-map-tool="pick" title="マスの中身を吸う。右クリックでも（I）">吸う<kbd>I</kbd></button>
+				<label>パレット <select id="map-bank" aria-label="置くときのパレット"></select></label>
+				<button id="map-all" title="1枚の絵を、左上から、見た目のとおりに並べる">全部を並べる</button>
+			</div>
+			<div id="map-scroll"><canvas id="map"></canvas></div>
+			<div class="info"><span id="map-info"></span><span class="gap"></span><label><input type="checkbox" id="map-grid" checked>目盛り</label><label>倍率 <select id="map-zoom"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label></div>
+		</div>
 		<div id="stage-box" hidden>
 			<canvas id="stage" width="512" height="480"></canvas>
 			<div id="frame-box">
@@ -86,6 +95,7 @@
 		<div id="data-pal"></div>
 		<div id="data-anm"></div>
 		<div id="data-clpk"></div>
+		<div id="data-tmap"></div>
 		<div id="part-box">
 			<div class="bar"><b>部品</b><button id="part-add" title="A">枠の中を置く<kbd>A</kbd></button></div>
 			<div id="parts"></div>
@@ -133,12 +143,13 @@
 
 <dialog id="keys">
 	<h2>キー</h2>
-	<p><kbd>F1</kbd>〜<kbd>F4</kbd> 面を切り替える　<kbd>F5</kbd> ドット　<kbd>F6</kbd> アニメーション</p>
+	<p><kbd>F1</kbd>〜<kbd>F4</kbd> 面を切り替える　<kbd>F5</kbd> ドット　<kbd>F6</kbd> アニメーション　<kbd>F7</kbd> マップ</p>
 	<p><kbd>,</kbd> <kbd>.</kbd> 前の色、次の色　<kbd>X</kbd> 2色目と持ち替える</p>
 	<p><kbd>矢印</kbd> 枠か、選んでいる部品を動かす　<kbd>Shift</kbd> + <kbd>矢印</kbd> 枠の中の絵を1ドットずらす</p>
 	<p><kbd>H</kbd> 左右反転　<kbd>V</kbd> 上下反転　<kbd>T</kbd> 回す　<kbd>P</kbd> 枠の中を、選んでいるパレットにする</p>
 	<p><kbd>A</kbd> 部品を置く　<kbd>N</kbd> コマを足す　<kbd>スペース</kbd> 再生　<kbd>Delete</kbd> 消す</p>
 	<p><kbd>Ctrl</kbd> + <kbd>Z</kbd> 取り消す　<kbd>Y</kbd> やり直す　<kbd>C</kbd> 写す　<kbd>V</kbd> 貼る　<kbd>S</kbd> 保存　<kbd>O</kbd> 開く</p>
+	<p>マップ: <kbd>B</kbd> 置く　<kbd>G</kbd> 敷く　<kbd>P</kbd> 色だけ　<kbd>E</kbd> 消す　<kbd>I</kbd> 吸う（右クリックでも）</p>
 	<form method="dialog"><button>閉じる</button></form>
 </dialog>
 
@@ -164,6 +175,7 @@
 <script src="js/king.js"></script>
 <script src="js/rainbow.js"></script>
 <script src="js/scene.js"></script>
+<script src="js/map.js"></script>
 <script src="js/draw.js"></script>
 <script src="js/image.js"></script>
 <script src="js/host.js"></script>
@@ -174,6 +186,7 @@
 <script src="js/view_palette.js"></script>
 <script src="js/view_motion.js"></script>
 <script src="js/view_scene.js"></script>
+<script src="js/view_map.js"></script>
 <script src="js/sample.js"></script>
 <script src="js/main.js"></script>
 </body>
