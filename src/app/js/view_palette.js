@@ -40,7 +40,7 @@ ACE.viewPalette = {
 				ACE.viewPalette.nextUse(y);
 			}
 			else if (x < 0) {
-				ACE.app.setColor(y * 16 + (ACE.app.color()[0] & 15));	// 番号を押したら、色の位置はそのままで、行だけ変える
+				ACE.viewPalette.pick(y * 16 + (ACE.app.color()[0] & 15), false);	// 番号を押したら、色の位置はそのままで、行だけ変える
 			}
 			else {
 				ACE.viewPalette.pick(y * 16 + x, (event.button === 2) || event.shiftKey);
@@ -73,6 +73,7 @@ ACE.viewPalette = {
 				ACE.app.end();
 			};
 		}
+		ACE.$('sort-range').onchange = () => ACE.app.refresh();
 		const rgb = ACE.$('rgb');
 		rgb.oninput = () => {
 			const value = parseInt(rgb.value.slice(1), 16);
@@ -97,7 +98,7 @@ ACE.viewPalette = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// pick
-	// Desc		: 色を選ぶ
+	// Desc		: 色を選ぶ。前に選んでいた色は、2色目になる。続けて2つ選べば、その2色を使う操作ができる
 	// Param	: 番号（0〜255）
 	//			: 2色目として選ぶなら true
 	// Return	: なし
@@ -105,11 +106,11 @@ ACE.viewPalette = {
 	pick(no, isSecond) {
 		if (isSecond) {
 			ACE.app.color()[1] = no;
-			ACE.app.refresh();
 		}
-		else {
-			ACE.app.setColor(no);
+		else if (no !== ACE.app.color()[0]) {
+			ACE.app.colors = [no, ACE.app.color()[0]];
 		}
+		ACE.app.refresh();
 	},
 	//--------------------------------------------------------------------------------------------------
 	// onRowDown
@@ -222,13 +223,15 @@ ACE.viewPalette = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// exchange
-	// Desc		: 選んだ2色の、場所を入れ替える
+	// Desc		: 選んだ2色の、場所を入れ替える。選んでいる場所は、そのまま（色だけが入れ替わって見える）
 	// Param	: なし
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	exchange() {
 		const [a, b] = ACE.app.color();
 		ACE.viewPalette.arrange([[a, b], [b, a]]);
+		ACE.app.colors = [a, b];
+		ACE.app.refresh();
 	},
 	//--------------------------------------------------------------------------------------------------
 	// move
@@ -535,6 +538,50 @@ ACE.viewPalette = {
 		}
 	},
 	//--------------------------------------------------------------------------------------------------
+	// drawPair
+	// Desc		: 2色を使うボタンに、何番に効くかを出す。使えないときは、押せなくして、わけを出す
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	drawPair() {
+		const view = ACE.viewPalette;
+		const [now, spare] = ACE.app.color();
+		const isSame = view.isSameBank(now, spare);
+		const label = (no) => (view.isBanked() ? (isSame ? '' : ((no >> 4) + ' の ')) + (no & 15) : no) + '番';
+		const low = Math.min(now, spare);
+		const high = Math.max(now, spare);
+		const isAll = (ACE.$('sort-range').value === 'all');
+
+		let reason = '';
+		if (now === spare) {
+			reason = '大きい色を、続けて2つクリックすると、2色を選べます';
+		}
+		else if (view.isClear(now) || view.isClear(spare)) {
+			reason = '透明の番号が入っています。ほかの色を選んでください';
+		}
+		else if (!isSame) {
+			reason = '2色が、別のパレットにあります。間をつなぐ、並べ替えるには、同じパレットから選びます';
+		}
+		else if (high - low < 2) {
+			reason = '隣どうしなので、間をつなぐ色がありません';
+		}
+		const isPair = (now !== spare) && !view.isClear(now) && !view.isClear(spare);
+
+		ACE.$('pair-now').textContent = label(now);
+		ACE.$('pair-spare').textContent = label(spare);
+		ACE.$('pair-note').textContent = reason;
+		ACE.$('exchange').textContent = label(now) + 'と' + label(spare) + 'を入れ替える';
+		ACE.$('exchange').disabled = !isPair;
+		ACE.$('blend').textContent = isSame ? (label(low) + '〜' + label(high) + 'をグラデーションに') : '間をグラデーションに';
+		ACE.$('blend').disabled = !isPair || !isSame || (high - low < 2);
+		ACE.$('copy-color').textContent = label(spare) + 'の色を、' + label(now) + 'に写す';
+		ACE.$('copy-color').disabled = !isPair;
+		ACE.$('sort-range').options[0].textContent = isSame ? (label(low) + '〜' + label(high) + 'を') : '2色の間を';
+		for (const id of ['sort-dark', 'sort-light', 'sort-hue', 'sort-reverse']) {
+			ACE.$(id).disabled = !isAll && (!isPair || !isSame);
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
 	// refresh
 	// Desc		: 描き直す
 	// Param	: なし
@@ -555,8 +602,7 @@ ACE.viewPalette = {
 			ACE.$(id).style.background = view.isClear(no) ? '' : ACE.color.css(colors[no]);
 		}
 		ACE.$('color-info').textContent = view.nameOf(now);
-		ACE.$('pair-now').textContent = view.nameOf(now);
-		ACE.$('pair-spare').textContent = view.nameOf(spare);
+		view.drawPair();
 		ACE.$('bank-paste').disabled = (view.bankClip === null);
 		ACE.$('color-hex').textContent = '0x' + color.toString(16).toUpperCase().padStart(4, '0');
 		ACE.$('tool-color-info').textContent = view.isBanked() ? ((now >> 4) + ' の ' + (now & 15) + ' 番') : (now + ' 番');
