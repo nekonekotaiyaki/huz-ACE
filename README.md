@@ -2,7 +2,7 @@
 
 The **character editor** of the Huz Project. Draw graphics for the HuC62 chipset with YUV palettes, and animate them.
 
-> **This is a prototype**, made to try out the screen layout and the feel. You can draw, animate and save. Exporting to a form that games can use is not there yet.
+> **This is a prototype**, made to try out the screen layout and the feel. The screens and the file formats may still change.
 
 [日本語](README_jp.md)
 
@@ -13,11 +13,11 @@ There are five kinds of data, kept apart from each other.
 |---|---|---|
 | Character generator | Dots. Any number of sheets for each plane. SUP sheets are 256×256, made of four 128×128 blocks | `.ssg` (SUP SP), `.scg` (SUP BG), `.kpic` (KING internal dot), `.kcg` (KING external block), `.rpic` (RAINBOW) |
 | Palette | 256 colors. 16-color planes use it as 16 rows of 16, shared by sprites and BG | `.clut`, or `.pal` to keep the row labels |
-| Animation | Forms (poses, each made by layering parts of character generators) and motions (lists of forms) | `.anm` |
+| Animation | Forms (poses, each made by layering parts of character generators) and motions (lists of forms) | `.frm` and `.anm` |
 | Map | 8×8 characters laid out as a BAT, for SUP BG and KING external blocks | `.tmap` |
 | Scene | Which colors of which palette go where in the 512 colors of the real machine. Overlapping entries are for swapping | `.clpk` |
 
-All of these except `.pal`, `.anm`, `.clpk` and `.tmap` are the same formats that `imageconv` of huz-c62tool makes. Pick a picture and its `.clut` together to load both, edit the colors, then write them back. Pictures without a palette (KING 64K and 16M colors, RAINBOW DCT) are not supported.
+All of these except `.pal`, `.frm`, `.anm`, `.clpk` and `.tmap` are the same formats that `imageconv` of huz-c62tool makes. Pick a picture and its `.clut` together to load both, edit the colors, then write them back. Pictures without a palette (KING 64K and 16M colors, RAINBOW DCT) are not supported.
 
 Without the 16-byte header, `.ssg` and `.scg` can be sent to VRAM as they are. They carry no palette row numbers, since those belong to the BAT and the sprite table.
 
@@ -36,6 +36,34 @@ All numbers are little endian.
 | then | 2 × all colors | YUV844 colors, in directory order |
 
 With huz-c62sdk, each entry can be passed as it is to `nt_write_palette(destination, colors, count)`.
+
+### `.frm` (forms)
+Lists of sprites. Each part is split into the sizes the HuC6270 can show as one sprite (16×16 to 32×64), and clear areas are left out.
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 1 | Type, 28 |
+| 1 | 1 | 0 |
+| 2 | 2 | Bytes after the header |
+| 4 | 2 | Number of forms |
+| 6 | 2 | Number of character generators used |
+| 8 | 8 | 0 |
+| 16 | 4 × forms | Directory: first sprite (counted over the whole file) and number of sprites, 2 bytes each |
+| then | 8 × sprites | Y offset, X offset (signed), pattern, attribute, 2 bytes each. Front first |
+
+A sprite has the same layout as an entry of the HuC6270 sprite table. Add the position to the offsets, and the address of the character generator ÷ 32 to the lower 12 bits of the pattern. The upper 4 bits of the pattern tell which character generator (always 0 if only one is used). The attribute holds the size, flips and palette, ready to write.
+
+### `.anm` (motions)
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 1 | Type, 27 |
+| 1 | 1 | 0 |
+| 2 | 2 | Bytes after the header |
+| 4 | 2 | Number of motions |
+| 6 | 2 | Number of forms |
+| 8 | 8 | 0 |
+| 16 | 8 × motions | Directory: first cell (counted over the whole file), number of cells, repeat count (0 for forever), 0, 2 bytes each |
+| then | 8 × cells | Form number, time (1/60 second), X offset, Y offset (signed), 2 bytes each |
 
 ### `.tmap` (map)
 | Offset | Size | Contents |
