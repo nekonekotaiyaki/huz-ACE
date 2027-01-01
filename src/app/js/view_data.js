@@ -1,13 +1,13 @@
 //--------------------------------------------------------------------------------------------------
 // File		: view_data.js
-// Desc		: データの一覧。キャラジェネ、パレット、アニメーションを、選ぶ、足す、名前を変える、消す、1つずつ読み書きする
+// Desc		: データの一覧。キャラジェネ、パレット、アニメーション、シーンを、選ぶ、足す、名前を変える、消す、1つずつ読み書きする
 //--------------------------------------------------------------------------------------------------
 'use strict';
 
 ACE.viewData = {
 	//--------------------------------------------------------------------------------------------------
 	// init
-	// Desc		: 使えるようにする。3種類とも、同じ並びのボタンを作る
+	// Desc		: 使えるようにする。どれも、同じ並びのボタンを作る
 	// Param	: なし
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
@@ -47,6 +47,11 @@ ACE.viewData = {
 				colors.onchange = () => ACE.app.setSheetColors(Number(colors.value));
 				bar('色数', colors);
 			}
+			if (kind === 'clpk') {
+				const open = button('色の送り先…', 'どのパレットを、実機の 512 色のどこへ送るかを決める', null);
+				open.id = 'scene-open';
+				bar(open);
+			}
 			bar(button('足す', (kind === 'pal') ? '今のパレットを写して足す' : '空のものを足す', () => ACE.app.addItem(kind)),
 				button('消す', '今のものを消す', () => ACE.app.deleteItem(kind)),
 				button('読む', '.' + ACE.KINDS[kind].extensions.join('、.') + ' のファイルを読む', () => ACE.app.readItem(kind)),
@@ -76,5 +81,6 @@ ACE.viewData = {
 		ACE.$('anim-tools').hidden = (ACE.app.mode !== 'anim');
 		ACE.$('dot-tools').hidden = (ACE.app.mode !== 'dot');
 		ACE.$('part-box').hidden = (ACE.app.mode !== 'anim');
+		ACE.$('data-clpk').hidden = (ACE.app.mode === 'anim');
 	}
 };

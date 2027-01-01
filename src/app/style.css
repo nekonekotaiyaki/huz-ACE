@@ -376,3 +376,27 @@ dialog::backdrop {
 	display: flex;
 	gap: 8px;
 }
+#scene-body {
+	display: flex;
+	gap: 20px;
+	align-items: flex-start;
+}
+#scene-body > div {
+	max-height: 480px;
+	overflow-y: auto;
+}
+#scene th {
+	font-weight: 400;
+	text-align: left;
+	color: var(--dim);
+}
+#scene td,
+#scene th {
+	padding: 2px 4px;
+}
+#scene input {
+	width: 72px;
+}
+#scene select {
+	width: 150px;
+}
