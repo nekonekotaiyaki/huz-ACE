@@ -297,6 +297,12 @@ ACE.app = {
 			return;
 		}
 		ACE.app.mode = mode;
+
+		// 動かすのは、スプライトだけ。ほかの面を開いていたら、スプライトに移る
+		const no = ACE.app.project.chargens.findIndex((item) => item.info.id === 'sprite');
+		if ((mode === 'anim') && (ACE.app.sheet().info.id !== 'sprite') && (no >= 0)) {
+			ACE.app.chargenNo = no;
+		}
 		ACE.app.followPalette((mode === 'anim') ? ACE.app.anim().palette : ACE.app.sheet().palette);
 		ACE.viewAnim.stop();
 		ACE.app.refresh();
@@ -336,6 +342,10 @@ ACE.app = {
 	selectPlane(planeNo) {
 		const list = ACE.app.project.chargens;
 		const info = ACE.PLANES[planeNo];
+		if ((ACE.app.mode === 'anim') && (info.id !== 'sprite')) {
+			ACE.app.message('アニメーションに使えるのは、SUP SP だけです');
+			return;
+		}
 		const numbers = list.map((item, no) => no).filter((no) => list[no].info.id === info.id);
 		if (numbers.length === 0) {
 			ACE.app.addChargen(info.id);
@@ -354,7 +364,7 @@ ACE.app = {
 			const list = ACE.app.project.chargens;
 			const info = ACE.PLANES.find((p) => p.id === plane);
 			const near = list.find((item) => item.info.id === info.id) || ACE.app.sheet();
-			list.push(ACE.project.createChargen(ACE.project.uniqueName(list, info.name + '1'), plane, near.palette));
+			list.push(ACE.project.createChargen(ACE.project.uniqueName(list, info.name.replace('SUP ', '') + '1'), plane, near.palette));
 			ACE.app.chargenNo = list.length - 1;
 		});
 	},
@@ -786,22 +796,39 @@ ACE.app = {
 		context.drawImage(bitmap, 0, 0);
 		const rgba = context.getImageData(0, 0, w, h).data;
 
+		// 使う番号。16色の面なら、選んでいる1本。それより多い面では、選んでいる色の入る範囲だけにもできる（1枚の中に、何人分かの色を分けて持つため）
+		let count = ACE.BANK;
+		if (info.colors > ACE.BANK) {
+			const counts = [info.colors, 128, 64, 32, 16].filter((n, i) => (i === 0) || (n < info.colors));
+			const names = counts.map((n) => {
+				const first = Math.floor(ACE.app.colors[0] / n) * n;
+				return (n === info.colors) ? ('全部（' + n + '色）') : (n + '色（' + first + '〜' + (first + n - 1) + '番）');
+			});
+			const no = await ACE.app.ask('この画像に、何色使いますか？ 範囲は、選んでいる色（' + ACE.app.colors[0] + '番）のあるところです', names);
+			if (no < 0) {
+				return;
+			}
+			count = counts[no];
+		}
+		const first = Math.floor(ACE.app.colors[0] / count) * count;
+		const slots = Array.from({ length: count }, (none, i) => first + i).filter((no) => !ACE.viewPalette.isClear(no));
 		const bank = (info.colors === 16) ? (ACE.app.colors[0] >> 4) : 0;
-		const target = '「' + ACE.app.palette().name + '」' + ((info.colors === 16) ? ('の ' + bank + ' 番') : '');
+		const target = '「' + ACE.app.palette().name + '」' + 'の ' + slots[0] + '〜' + slots[slots.length - 1] + '番';
 		const choice = await ACE.app.ask(bitmap.width + '×' + bitmap.height + ' の画像です。色をどうしますか？', [target + ' を作り直す', '今の色に合わせる', 'やめる']);
 		if ((choice < 0) || (choice > 1)) {
 			return;
 		}
 		ACE.app.edit((sheet) => {
 			const colors = ACE.app.palette().colors;
-			const first = bank * ACE.BANK;
 			if (choice === 0) {
-				const made = ACE.image.quantize(rgba, info.colors - 1);
-				for (let i = 1; i < info.colors; i++) {
-					colors[first + i] = made[i - 1] || ACE.color.BLACK;
-				}
+				const made = ACE.image.quantize(rgba, slots.length);
+				slots.forEach((no, i) => {
+					colors[no] = made[i] || ACE.color.BLACK;
+				});
 			}
-			ACE.draw.paste(sheet, area.x, area.y, ACE.image.toClip(rgba, w, h, Array.from(colors.slice(first, first + info.colors)), info.colors, bank));
+			const clip = ACE.image.toClip(rgba, w, h, [ACE.color.BLACK].concat(slots.map((no) => colors[no])), info.colors, bank);
+			clip.dots = clip.dots.map((dot) => (dot === 0) ? 0 : (slots[dot - 1] & (info.colors - 1)));
+			ACE.draw.paste(sheet, area.x, area.y, clip);
 		});
 		if ((w < bitmap.width) || (h < bitmap.height)) {
 			ACE.app.message('シートに入らない分は、切り捨てました');

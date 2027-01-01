@@ -123,7 +123,7 @@ ACE.viewZoom = {
 	//--------------------------------------------------------------------------------------------------
 	onDown(event) {
 		const dot = ACE.viewZoom.toDot(event);
-		const sheet = ACE.app.sheet();
+		let sheet = ACE.app.sheet();
 		const area = ACE.app.cursor();
 		const isRight = (event.button === 2);
 		if (!dot.isIn || (ACE.app.before !== null) || (event.button === 1)) {
@@ -136,11 +136,17 @@ ACE.viewZoom = {
 		}
 
 		ACE.app.begin();
+		sheet = ACE.app.sheet();				// begin で、写しに入れ替わる。元のものは、取り消し用なので、変えてはいけない
 		const color = ACE.app.color()[0];
 		ACE.viewZoom.paints = isRight ? 0 : ((sheet.info.colors === 16) ? (color & 15) : color);
 		ACE.viewZoom.start = dot;
 		ACE.viewZoom.last = dot;
 		ACE.viewZoom.base = ACE.draw.copy(sheet, area);
+		if (ACE.app.tool === 'replace') {
+			ACE.draw.replace(sheet, area, area.x + dot.x, area.y + dot.y, ACE.viewZoom.paints);
+			ACE.viewZoom.onUp();
+			return;
+		}
 		if (ACE.app.tool === 'fill') {
 			ACE.viewZoom.prepareBank(area.x + dot.x, area.y + dot.y);
 			ACE.draw.fill(sheet, area, area.x + dot.x, area.y + dot.y, ACE.viewZoom.paints);
@@ -188,8 +194,8 @@ ACE.viewZoom = {
 			if (ACE.app.tool === 'line') {
 				ACE.draw.line(from.x, from.y, dot.x, dot.y, view.put);
 			}
-			else if (ACE.app.tool === 'ellipse') {
-				ACE.draw.ellipse(from.x, from.y, dot.x, dot.y, view.put);
+			else if ((ACE.app.tool === 'ellipse') || (ACE.app.tool === 'disc')) {
+				ACE.draw.ellipse(from.x, from.y, dot.x, dot.y, ACE.app.tool === 'disc', view.put);
 			}
 			else {
 				ACE.draw.rect(from.x, from.y, dot.x, dot.y, ACE.app.tool === 'box', view.put);

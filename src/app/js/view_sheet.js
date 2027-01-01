@@ -101,7 +101,10 @@ ACE.viewSheet = {
 			button.disabled = (size < info.unit);
 			button.classList.toggle('on', (area.w === size) && (area.h === size));
 		}
-		document.querySelectorAll('#tabs button').forEach((button, no) => button.classList.toggle('on', ACE.PLANES[no].id === info.id));
+		document.querySelectorAll('#tabs button').forEach((button, no) => {
+			button.classList.toggle('on', ACE.PLANES[no].id === info.id);
+			button.disabled = (ACE.app.mode === 'anim') && (ACE.PLANES[no].id !== 'sprite');
+		});
 		const no = (area.y / info.unit) * (info.w / info.unit) + area.x / info.unit;
 		ACE.$('sheet-info').textContent = info.chip + '　' + info.colors + '色　' + info.unit + '×' + info.unit + ' の ' + no + ' 番（' + area.x + ', ' + area.y + '）';
 	},

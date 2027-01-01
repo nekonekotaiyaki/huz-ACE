@@ -17,11 +17,11 @@ There are three kinds of data, kept apart from each other.
 
 "Save" (保存) puts everything in one `.ace` file. Single files are read and written with the buttons on the right.
 
-- **Planes** (F1–F4): sprites (16 colors × 16), BG (16 × 16, or 256 × 1), KING (same), RAINBOW (128 colors)
-- **Dot mode** (F5): move the frame on the sheet to choose what to edit. Left click draws, right click picks a color (or erases, if you prefer). Lines, boxes, ellipses, fill, flip, rotate, 1-dot shift
+- **Planes** (F1–F4): SUP SP (HuC6270 sprites, 16 colors × 16), SUP BG (16 × 16, or 256 × 1), KING (same), RAINBOW (128 colors)
+- **Dot mode** (F5): move the frame on the sheet to choose what to edit. Left click draws, right click picks a color (or erases, if you prefer). Lines, boxes, ellipses, fill, color replacement, flip, rotate, 1-dot shift
 - **Animation mode** (F6): place the frame contents as parts and layer them. Each part has its position, flips, palette row and order. Changing the row cell by cell makes a palette animation
-- **Palette:** the selected row is shown large, with numbers. Make a color with the Y, U and V sliders, or from RGB. Click two colors in a row to swap their places, make a gradient between them, or sort the range by brightness or hue. Dots can be renumbered along, so that the picture keeps its look. Each row can be labeled for characters or BG
-- **Images:** import PNG and others with color reduction, and export PNG
+- **Palette:** the selected row is shown large, with numbers. Make a color with the Y, U and V sliders, or from RGB. Click two colors in a row to swap their places, make a gradient between them, or sort the range by brightness or hue. Dots can be renumbered along, so that the picture keeps its look. Each row can be labeled for SP or BG
+- **Images:** import PNG and others with color reduction, into all 256 colors or just a part such as 64, so that several characters can share one palette, and export PNG
 - If you close without saving, the next start resumes where you left off
 
 The user interface is in Japanese. See [README_jp.md](README_jp.md) for the keys.
