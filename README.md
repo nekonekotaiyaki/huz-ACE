@@ -7,14 +7,24 @@ The **character editor** of the Huz Project. Draw graphics for the HuC62 chipset
 [日本語](README_jp.md)
 
 ## Features
-- **Planes** (F1–F4): sprites and BG (HuC6270, 16 colors), KING (HuC6272, 256 colors), RAINBOW (HuC6271, 128 colors)
-- **Sheet:** move the frame on the left to choose what to edit, from 8×8 up to 128×128
-- **Drawing:** left click draws, right click picks a color (or erases, if you prefer). Lines, boxes, ellipses, fill, flip, rotate, 1-dot shift, undo
-- **Palette:** every color available at the current brightness (Y) is listed. Colors that fall outside the displayable range, and so change hue, are marked
-- **Motion:** turn the frame contents into animation cells, set their length and position, and play them on the spot, with onion skin
-- **Images:** import PNG and others with color reduction, and export PNG
+There are three kinds of data, kept apart from each other.
 
-The user interface is in Japanese.
+| Data | Contents | Single file |
+|---|---|---|
+| Character generator | Dots. Any number of sheets for each plane | `.cg` |
+| Palette | 256 colors. 16-color planes use it as 16 rows of 16, shared by sprites and BG | `.pal` |
+| Animation | Cells, each made by layering parts of character generators, and their order | `.anm` |
+
+"Save" (保存) puts everything in one `.ace` file. Single files are read and written with the buttons on the right.
+
+- **Planes** (F1–F4): sprites (16 colors × 16), BG (16 × 16, or 256 × 1), KING (same), RAINBOW (128 colors)
+- **Dot mode** (F5): move the frame on the sheet to choose what to edit. Left click draws, right click picks a color (or erases, if you prefer). Lines, boxes, ellipses, fill, flip, rotate, 1-dot shift
+- **Animation mode** (F6): place the frame contents as parts and layer them. Each part has its position, flips, palette row and order. Changing the row cell by cell makes a palette animation
+- **Palette:** the selected row is shown large, with numbers. Make a color with the Y, U and V sliders, or from RGB. Pick two colors to swap their places, make a gradient between them, or sort the range by brightness or hue. Dots can be renumbered along, so that the picture keeps its look. Each row can be labeled for characters or BG
+- **Images:** import PNG and others with color reduction, and export PNG
+- If you close without saving, the next start resumes where you left off
+
+The user interface is in Japanese. See [README_jp.md](README_jp.md) for the keys.
 
 ## Running
 Node.js is required.
@@ -22,7 +32,7 @@ Node.js is required.
 npm install
 npm start
 ```
-It also works by opening `src/app/index.html` in a browser (saving becomes a download).
+`npm run html` makes a single file, `dist/ACE.html`, that works just by opening it in a browser (saving becomes a download).
 
 ## License
 Copyright (C) 2027 Huz Project

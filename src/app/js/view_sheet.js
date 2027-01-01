@@ -75,7 +75,7 @@ ACE.viewSheet = {
 		g.imageSmoothingEnabled = false;
 		g.fillStyle = '#1b2036';
 		g.fillRect(0, 0, canvas.width, canvas.height);
-		g.drawImage(ACE.image.toCanvas(sheet, { x: 0, y: 0, w: info.w, h: info.h }), 0, 0, canvas.width, canvas.height);
+		g.drawImage(ACE.image.toCanvas(sheet, ACE.viewAnim.colorsOf(sheet), { x: 0, y: 0, w: info.w, h: info.h }), 0, 0, canvas.width, canvas.height);
 
 		if (ACE.viewSheet.showsGrid) {
 			g.fillStyle = 'rgba(160,180,255,0.16)';
@@ -101,7 +101,7 @@ ACE.viewSheet = {
 			button.disabled = (size < info.unit);
 			button.classList.toggle('on', (area.w === size) && (area.h === size));
 		}
-		document.querySelectorAll('#tabs button').forEach((button, no) => button.classList.toggle('on', no === ACE.app.sheetNo));
+		document.querySelectorAll('#tabs button').forEach((button, no) => button.classList.toggle('on', ACE.PLANES[no].id === info.id));
 		const no = (area.y / info.unit) * (info.w / info.unit) + area.x / info.unit;
 		ACE.$('sheet-info').textContent = info.chip + '　' + info.colors + '色　' + info.unit + '×' + info.unit + ' の ' + no + ' 番（' + area.x + ', ' + area.y + '）';
 	},

@@ -1,15 +1,26 @@
 //--------------------------------------------------------------------------------------------------
 // File		: view_palette.js
-// Desc		: 下のパレット。Y のつまみと、その明るさで出せる U と V の一覧から、色を選ぶ
-//			: 
-//			: YUV は、明るさを変えるだけで、画面に出せない色になって、色合いが転ぶ。一覧では、転ぶ色に印を付ける
+// Desc		: 下のパレット。左の一覧で1本を選び、真ん中で、その16色を大きく出して、選んだ色を変える。右は、2色を選んで、入れ替え、グラデーション、並べ替え
 //--------------------------------------------------------------------------------------------------
 'use strict';
 
 ACE.PALETTE_CELL = 14;
-ACE.UV_CELL = 14;
+ACE.PALETTE_LABEL_W = 20;				// 番号の欄の幅
+ACE.USE_W = 30;							// 使い道の欄の幅
+ACE.USES = { '': '', sprite: 'キャラ', bg: 'BG' };
+
+// 色の3つの成分。最大の値と、取り出し方、入れ方
+ACE.CHANNELS = [
+	{ id: 'y', max: 255, get: (c) => c >> 8, set: (c, n) => ACE.color.make(n, c >> 4, c) },
+	{ id: 'u', max: 15, get: (c) => (c >> 4) & 15, set: (c, n) => ACE.color.make(c >> 8, n, c) },
+	{ id: 'v', max: 15, get: (c) => c & 15, set: (c, n) => ACE.color.make(c >> 8, c >> 4, n) }
+];
 
 ACE.viewPalette = {
+	dragFrom: -1,							// 大きい16色の上で、ドラッグを始めた位置。していなければ -1
+	dragTo: -1,
+	bankClip: null,							// 写した1本
+
 	//--------------------------------------------------------------------------------------------------
 	// init
 	// Desc		: 使えるようにする
@@ -18,62 +29,381 @@ ACE.viewPalette = {
 	//--------------------------------------------------------------------------------------------------
 	init() {
 		const palette = ACE.$('palette');
-		const pick = (event) => {
+		palette.onpointerdown = (event) => {
 			const box = palette.getBoundingClientRect();
-			const x = Math.floor((event.clientX - box.left) * 16 / box.width);
-			const y = Math.floor((event.clientY - box.top) * (palette.height / ACE.PALETTE_CELL) / box.height);
-			const no = y * 16 + x;
-			if ((x < 0) || (x > 15) || (no < 0) || (no >= ACE.viewPalette.count())) {
+			const x = Math.floor((event.clientX - box.left - ACE.PALETTE_LABEL_W) / ACE.PALETTE_CELL);
+			const y = Math.floor((event.clientY - box.top) / ACE.PALETTE_CELL);
+			if ((y < 0) || (y * 16 >= ACE.viewPalette.count())) {
 				return;
 			}
-			if (event.button === 2) {
-				ACE.app.color()[1] = no;			// 右は、控えの色
-				ACE.app.refresh();
+			if (x > 15) {
+				ACE.viewPalette.nextUse(y);
+			}
+			else if (x < 0) {
+				ACE.app.setColor(y * 16 + (ACE.app.color()[0] & 15));	// 番号を押したら、色の位置はそのままで、行だけ変える
 			}
 			else {
-				ACE.app.setColor(no);
+				ACE.viewPalette.pick(y * 16 + x, (event.button === 2) || event.shiftKey);
 			}
 		};
-		palette.onpointerdown = pick;
 		palette.oncontextmenu = (event) => event.preventDefault();
 
-		const uv = ACE.$('uv');
-		const setUv = (event) => {
-			const box = uv.getBoundingClientRect();
-			const u = Math.max(0, Math.min(15, Math.floor((event.clientX - box.left) * 16 / box.width)));
-			const v = Math.max(0, Math.min(15, 15 - Math.floor((event.clientY - box.top) * 16 / box.height)));
-			ACE.viewPalette.change((color) => ACE.color.make(color >> 8, u, v));
-		};
-		uv.onpointerdown = (event) => {
-			uv.setPointerCapture(event.pointerId);
-			ACE.app.begin();
-			setUv(event);
-		};
-		uv.onpointermove = (event) => {
-			if (event.buttons !== 0) {
-				setUv(event);
-			}
-		};
-		uv.onpointerup = () => ACE.app.end();
+		for (let i = 0; i < 16; i++) {
+			const button = document.createElement('button');
+			const chip = document.createElement('span');
+			const label = document.createElement('small');
+			button.append(chip, label);
+			button.onpointerdown = (event) => ACE.viewPalette.onRowDown(event, i);
+			button.onpointerenter = () => ACE.viewPalette.onRowEnter(i);
+			button.oncontextmenu = (event) => event.preventDefault();
+			ACE.$('row').append(button);
+		}
 
-		const y = ACE.$('y');
-		y.oninput = () => {
-			ACE.app.begin();
-			ACE.viewPalette.change((color) => (Number(y.value) << 8) | (color & 0xff));
-		};
-		y.onchange = () => ACE.app.end();
-		for (const [id, set] of [
-			['y-number', (c, n) => ACE.color.make(Math.max(0, Math.min(255, n)), c >> 4, c)],
-			['u-number', (c, n) => ACE.color.make(c >> 8, Math.max(0, Math.min(15, n)), c)],
-			['v-number', (c, n) => ACE.color.make(c >> 8, c >> 4, Math.max(0, Math.min(15, n)))]]) {
-			ACE.$(id).onchange = () => {
+		for (const channel of ACE.CHANNELS) {
+			const slider = ACE.$(channel.id);
+			const number = ACE.$(channel.id + '-number');
+			slider.oninput = () => {
 				ACE.app.begin();
-				ACE.viewPalette.change((color) => set(color, Math.trunc(Number(ACE.$(id).value)) || 0));
+				ACE.viewPalette.change((color) => channel.set(color, Number(slider.value)));
+			};
+			slider.onchange = () => ACE.app.end();
+			number.onchange = () => {
+				ACE.app.begin();
+				ACE.viewPalette.change((color) => channel.set(color, Math.max(0, Math.min(channel.max, Math.trunc(Number(number.value)) || 0))));
 				ACE.app.end();
 			};
 		}
-		ACE.$('swap').onclick = ACE.app.swapColor;
-		ACE.$('blend').onclick = ACE.viewPalette.blend;
+		const rgb = ACE.$('rgb');
+		rgb.oninput = () => {
+			const value = parseInt(rgb.value.slice(1), 16);
+			ACE.app.begin();
+			ACE.viewPalette.change(() => ACE.color.fromRgb(value >> 16, (value >> 8) & 255, value & 255));
+		};
+		rgb.onchange = () => ACE.app.end();
+
+		window.addEventListener('pointerup', ACE.viewPalette.onRowUp);
+
+		const commands = {
+			'swap': ACE.app.swapColor, 'swap-2': ACE.app.swapColor,
+			'exchange': ACE.viewPalette.exchange, 'blend': ACE.viewPalette.blend, 'copy-color': ACE.viewPalette.copyColor,
+			'color-prev': () => ACE.viewPalette.step(-1), 'color-next': () => ACE.viewPalette.step(1),
+			'sort-dark': () => ACE.viewPalette.sort('dark'), 'sort-light': () => ACE.viewPalette.sort('light'),
+			'sort-hue': () => ACE.viewPalette.sort('hue'), 'sort-reverse': () => ACE.viewPalette.sort('reverse'),
+			'bank-copy': ACE.viewPalette.copyBank, 'bank-paste': ACE.viewPalette.pasteBank
+		};
+		for (const id of Object.keys(commands)) {
+			ACE.$(id).onclick = () => commands[id]();
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// pick
+	// Desc		: 色を選ぶ
+	// Param	: 番号（0〜255）
+	//			: 2色目として選ぶなら true
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	pick(no, isSecond) {
+		if (isSecond) {
+			ACE.app.color()[1] = no;
+			ACE.app.refresh();
+		}
+		else {
+			ACE.app.setColor(no);
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// onRowDown
+	// Desc		: 大きい16色を押したとき。左なら、そのままドラッグして、場所を動かせる
+	// Param	: イベント
+	//			: 位置（0〜15）
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	onRowDown(event, i) {
+		const view = ACE.viewPalette;
+		const isSecond = (event.button === 2) || event.shiftKey;
+		event.preventDefault();
+		event.target.releasePointerCapture(event.pointerId);	// 隣の色の上に来たことが、分かるようにする
+		view.pick((ACE.app.color()[0] & 0xf0) + i, isSecond);
+		if ((event.button === 0) && !isSecond) {
+			view.dragFrom = i;
+			view.dragTo = i;
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// onRowEnter
+	// Desc		: ドラッグしたまま、別の色の上に来た
+	// Param	: 位置（0〜15）
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	onRowEnter(i) {
+		if (ACE.viewPalette.dragFrom >= 0) {
+			ACE.viewPalette.dragTo = i;
+			ACE.viewPalette.drawRow();
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// onRowUp
+	// Desc		: 離したとき。動いていれば、そこへ移す
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	onRowUp() {
+		const view = ACE.viewPalette;
+		const from = view.dragFrom;
+		const to = view.dragTo;
+		view.dragFrom = -1;
+		view.dragTo = -1;
+		if ((from >= 0) && (from !== to)) {
+			view.move((ACE.app.color()[0] & 0xf0) + from, (ACE.app.color()[0] & 0xf0) + to);
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// isSameBank
+	// Desc		: 2色が、同じ1本の中にあるか。分けて使わないパレットなら、いつもそう
+	// Param	: 番号
+	//			: 番号
+	// Return	: 同じなら true
+	//--------------------------------------------------------------------------------------------------
+	isSameBank(a, b) {
+		return !ACE.viewPalette.isBanked() || ((a >> 4) === (b >> 4));
+	},
+	//--------------------------------------------------------------------------------------------------
+	// arrange
+	// Desc		: 色の場所を入れ替える。「絵の見た目を保つ」なら、絵の点の番号も、同じように直す
+	// Param	: 新しい並び。[新しい番号, 今の番号] の配列
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	arrange(pairs) {
+		const moved = pairs.filter(([to, from]) => to !== from);
+		if (moved.length === 0) {
+			return;
+		}
+		if (moved.some(([to]) => ACE.viewPalette.isClear(to))) {
+			ACE.app.message('透明の番号は、動かせません');
+			return;
+		}
+		const isSame = moved.every(([to, from]) => ACE.viewPalette.isSameBank(to, from));
+		const keeps = ACE.$('keep-look').checked && isSame;
+		ACE.app.edit(() => {
+			const project = ACE.app.project;
+			const palette = ACE.app.palette();
+			const old = palette.colors.slice();
+			const goes = Array.from({ length: ACE.COLOR_MAX }, (none, i) => i);		// 今の番号 → 新しい番号
+			for (const [to, from] of moved) {
+				palette.colors[to] = old[from];
+				goes[from] = to;
+			}
+			ACE.app.colors = ACE.app.colors.map((no) => goes[no]);
+			if (keeps) {
+				project.chargens = project.chargens.map((sheet) => (sheet.palette === palette.name) ? ACE.viewPalette.renumber(sheet, goes) : sheet);
+			}
+		});
+		ACE.app.message(!ACE.$('keep-look').checked ? '色だけを動かしました' : (keeps
+			? '絵の番号も、一緒に直しました。同じ絵を、ほかのパレットの色でも使っているなら、そちらも同じように動かしてください'
+			: '違うパレットの間なので、色だけを動かしました'));
+	},
+	//--------------------------------------------------------------------------------------------------
+	// renumber
+	// Desc		: 絵の点の番号を直したものを作る。元の絵は変えない
+	// Param	: キャラジェネ
+	//			: 今の番号から、新しい番号を引く表（256個）
+	// Return	: 新しいキャラジェネ
+	//--------------------------------------------------------------------------------------------------
+	renumber(sheet, goes) {
+		const dots = sheet.dots.slice();
+		const w = sheet.info.w;
+		for (let i = 0; i < dots.length; i++) {
+			if (dots[i] !== 0) {
+				const no = goes[ACE.project.colorAt(sheet, i % w, Math.trunc(i / w))];
+				dots[i] = (sheet.info.colors === 16) ? (no & 15) : no;
+			}
+		}
+		return Object.assign({}, sheet, { dots: dots });
+	},
+	//--------------------------------------------------------------------------------------------------
+	// exchange
+	// Desc		: 選んだ2色の、場所を入れ替える
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	exchange() {
+		const [a, b] = ACE.app.color();
+		ACE.viewPalette.arrange([[a, b], [b, a]]);
+	},
+	//--------------------------------------------------------------------------------------------------
+	// move
+	// Desc		: 色を、別の場所へ移す。間の色は、1つずつずれる
+	// Param	: 今の番号
+	//			: 移す先の番号
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	move(from, to) {
+		const step = (from < to) ? 1 : -1;
+		const pairs = [[to, from]];
+		for (let no = from; no !== to; no += step) {
+			pairs.push([no, no + step]);
+		}
+		ACE.viewPalette.arrange(pairs);
+	},
+	//--------------------------------------------------------------------------------------------------
+	// step
+	// Desc		: 選んでいる色を、1つ前か後ろへ移す
+	// Param	: -1=前へ、1=後ろへ
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	step(step) {
+		const now = ACE.app.color()[0];
+		const to = now + step;
+		if ((to >= 0) && (to < ACE.viewPalette.count()) && ACE.viewPalette.isSameBank(now, to)) {
+			ACE.viewPalette.move(now, to);
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// range
+	// Desc		: 並べ替える範囲。選んだ2色の間か、今の16色の全部。透明の番号は除く
+	// Param	: なし
+	// Return	: 番号の配列。2色が別のパレットなら、空
+	//--------------------------------------------------------------------------------------------------
+	range() {
+		const [a, b] = ACE.app.color();
+		const isAll = (ACE.$('sort-range').value === 'all');
+		const low = isAll ? (a & 0xf0) : Math.min(a, b);
+		const high = isAll ? ((a & 0xf0) + 15) : Math.max(a, b);
+		if (!isAll && !ACE.viewPalette.isSameBank(a, b)) {
+			return [];
+		}
+		return Array.from({ length: high - low + 1 }, (none, i) => low + i).filter((no) => !ACE.viewPalette.isClear(no));
+	},
+	//--------------------------------------------------------------------------------------------------
+	// findSpares
+	// Desc		: まだ使っていない番号を探す。黒のままで、どの絵にも出てこないもの
+	// Param	: 探す番号の配列
+	// Return	: 使っていない番号の配列
+	//--------------------------------------------------------------------------------------------------
+	findSpares(list) {
+		const palette = ACE.app.palette();
+		const used = new Set();
+		for (const sheet of ACE.app.project.chargens) {
+			if (sheet.palette === palette.name) {
+				for (let i = 0; i < sheet.dots.length; i++) {
+					if (sheet.dots[i] !== 0) {
+						used.add(ACE.project.colorAt(sheet, i % sheet.info.w, Math.trunc(i / sheet.info.w)));
+					}
+				}
+			}
+		}
+		return list.filter((no) => (palette.colors[no] === ACE.color.BLACK) && !used.has(no));
+	},
+	//--------------------------------------------------------------------------------------------------
+	// sort
+	// Desc		: 並べ替える
+	// Param	: 'dark'=暗い順、'light'=明るい順、'hue'=色合いの順（灰色が先）、'reverse'=今の逆
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	sort(kind) {
+		const colors = ACE.app.palette().colors;
+		const list = ACE.viewPalette.range();
+		if (list.length < 2) {
+			ACE.app.message('並べ替える範囲の、両端の2色を選びます。同じパレットの中で選んでください');
+			return;
+		}
+		const hue = (no) => {
+			const u = ((colors[no] >> 4) & 15) - 8;
+			const v = (colors[no] & 15) - 8;
+			return (Math.hypot(u, v) < 1.5) ? -10 : Math.atan2(u, v);
+		};
+		const light = (no) => colors[no] >> 8;
+		// 空きは、並べ替えに入れず、後ろに残す
+		const spares = ACE.viewPalette.findSpares(list);
+		const from = list.filter((no) => !spares.includes(no));
+		if (kind === 'reverse') {
+			from.reverse();
+		}
+		else {
+			const compare = {
+				dark: (a, b) => light(a) - light(b),
+				light: (a, b) => light(b) - light(a),
+				hue: (a, b) => (hue(a) - hue(b)) || (light(a) - light(b))
+			};
+			from.sort(compare[kind]);
+		}
+		const order = from.concat(spares);
+		ACE.viewPalette.arrange(list.map((to, i) => [to, order[i]]));
+	},
+	//--------------------------------------------------------------------------------------------------
+	// blend
+	// Desc		: 選んだ2色の間を、なめらかにつなぐ
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	blend() {
+		const [a, b] = ACE.app.color();
+		const low = Math.min(a, b);
+		const high = Math.max(a, b);
+		if ((high - low < 2) || !ACE.viewPalette.isSameBank(a, b) || ACE.viewPalette.isClear(low)) {
+			ACE.app.message('同じパレットの中で、間の空いた2色を選びます（透明の番号は除く）。2色目は、右クリックか Shift + クリックです');
+			return;
+		}
+		ACE.app.edit(() => {
+			const colors = ACE.app.palette().colors;
+			for (let i = low + 1; i < high; i++) {
+				const t = (i - low) / (high - low);
+				const mix = (channel) => Math.round(channel.get(colors[low]) + (channel.get(colors[high]) - channel.get(colors[low])) * t);
+				colors[i] = ACE.color.make(...ACE.CHANNELS.map(mix));
+			}
+		});
+	},
+	//--------------------------------------------------------------------------------------------------
+	// copyColor
+	// Desc		: 2色目の色を、選んでいる番号に写す
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	copyColor() {
+		ACE.app.edit(() => {
+			const colors = ACE.app.palette().colors;
+			colors[ACE.app.color()[0]] = colors[ACE.app.color()[1]];
+		});
+	},
+	//--------------------------------------------------------------------------------------------------
+	// copyBank
+	// Desc		: 今の16色を、まるごと写し取る
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	copyBank() {
+		const first = ACE.app.color()[0] & 0xf0;
+		ACE.viewPalette.bankClip = ACE.app.palette().colors.slice(first, first + 16);
+		ACE.app.message('16色を写しました。ほかの行を選んで、「16色を貼る」を押します');
+	},
+	//--------------------------------------------------------------------------------------------------
+	// pasteBank
+	// Desc		: 写し取った16色を、今の16色に貼る
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	pasteBank() {
+		if (ACE.viewPalette.bankClip !== null) {
+			ACE.app.edit(() => ACE.app.palette().colors.set(ACE.viewPalette.bankClip, ACE.app.color()[0] & 0xf0));
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// nameOf
+	// Desc		: 色の呼び方
+	// Param	: 番号（0〜255）
+	// Return	: 「パレット 1 の 5番」など
+	//--------------------------------------------------------------------------------------------------
+	nameOf(no) {
+		return ACE.viewPalette.isBanked() ? ('パレット ' + (no >> 4) + ' の ' + (no & 15) + ' 番') : (no + ' 番');
+	},
+	//--------------------------------------------------------------------------------------------------
+	// isClear
+	// Desc		: 透明になる番号か
+	// Param	: 番号（0〜255）
+	// Return	: 透明なら true
+	//--------------------------------------------------------------------------------------------------
+	isClear(no) {
+		return (ACE.viewPalette.isBanked() ? (no & 15) : no) === 0;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// count
@@ -82,7 +412,29 @@ ACE.viewPalette = {
 	// Return	: 数
 	//--------------------------------------------------------------------------------------------------
 	count() {
-		return Math.max(ACE.app.sheet().info.colors, (ACE.app.sheet().info.colors === 16) ? 256 : 0);
+		return (ACE.viewPalette.isBanked()) ? ACE.COLOR_MAX : ACE.app.sheet().info.colors;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// isBanked
+	// Desc		: 16色ずつに分けて使うパレットか。アニメーションでは、いつもそう
+	// Param	: なし
+	// Return	: そうなら true
+	//--------------------------------------------------------------------------------------------------
+	isBanked() {
+		return (ACE.app.mode === 'anim') || (ACE.app.sheet().info.colors === 16);
+	},
+	//--------------------------------------------------------------------------------------------------
+	// nextUse
+	// Desc		: 1本のパレットの使い道を変える。なし → キャラ → BG の順
+	// Param	: パレットの番号
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	nextUse(bank) {
+		ACE.app.edit(() => {
+			const order = Object.keys(ACE.USES);
+			const uses = ACE.app.palette().uses;
+			uses[bank] = order[(order.indexOf(uses[bank]) + 1) % order.length];
+		});
 	},
 	//--------------------------------------------------------------------------------------------------
 	// change
@@ -91,34 +443,96 @@ ACE.viewPalette = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	change(make) {
-		const sheet = ACE.app.sheet();
+		const colors = ACE.app.palette().colors;
 		const no = ACE.app.color()[0];
-		sheet.palette[no] = make(sheet.palette[no]);
+		colors[no] = make(colors[no]);
 		ACE.app.refresh();
 	},
 	//--------------------------------------------------------------------------------------------------
-	// blend
-	// Desc		: 今の色から、控えの色までの間を、なめらかに埋める
+	// drawOverview
+	// Desc		: 左の一覧を描く。1行が1本。左端が番号、右端が使い道
 	// Param	: なし
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
-	blend() {
-		const [a, b] = ACE.app.color();
-		const low = Math.min(a, b);
-		const high = Math.max(a, b);
-		if (high - low < 2) {
-			ACE.app.message('今の色と控えの色の間が、空いていません。控えは、右クリックで選びます');
-			return;
-		}
-		ACE.app.edit((sheet) => {
-			const from = sheet.palette[low];
-			const to = sheet.palette[high];
-			for (let i = low + 1; i < high; i++) {
-				const t = (i - low) / (high - low);
-				const mix = (get) => Math.round(get(from) + (get(to) - get(from)) * t);
-				sheet.palette[i] = ACE.color.make(mix((c) => c >> 8), mix((c) => (c >> 4) & 15), mix((c) => c & 15));
+	drawOverview() {
+		const colors = ACE.app.palette().colors;
+		const isBanked = ACE.viewPalette.isBanked();
+		const [now, spare] = ACE.app.color();
+		const count = ACE.viewPalette.count();
+		const canvas = ACE.$('palette');
+		const s = ACE.PALETTE_CELL;
+		const left = ACE.PALETTE_LABEL_W;
+		canvas.width = left + 16 * s + ACE.USE_W;
+		canvas.height = (count / 16) * s;
+		const g = canvas.getContext('2d');
+		g.font = '10px sans-serif';
+		g.textBaseline = 'middle';
+		for (let y = 0; y < count / 16; y++) {
+			const isNow = (y === (now >> 4));
+			g.fillStyle = isNow ? '#ffd35a' : '#1b2036';
+			g.fillRect(0, y * s, left - 2, s - 1);
+			g.fillStyle = isNow ? '#1b1605' : '#98a1c4';
+			g.fillText(isBanked ? y : (y * 16), 2, y * s + s / 2, left - 4);
+			for (let x = 0; x < 16; x++) {
+				g.fillStyle = ACE.color.css(colors[y * 16 + x]);
+				g.fillRect(left + x * s, y * s, s - 1, s - 1);
 			}
+			if (isBanked) {
+				const use = ACE.app.palette().uses[y];
+				g.fillStyle = (use === 'sprite') ? '#a3562f' : ((use === 'bg') ? '#2f6a8a' : '#1b2036');
+				g.fillRect(left + 16 * s + 2, y * s, ACE.USE_W - 2, s - 1);
+				g.fillStyle = '#fff';
+				g.fillText(ACE.USES[use], left + 16 * s + 4, y * s + s / 2, ACE.USE_W - 5);
+			}
+		}
+		for (const [no, style] of [[spare, '#8fb0ff'], [now, '#fff']]) {
+			g.strokeStyle = '#000';
+			g.strokeRect(left + (no & 15) * s + 1.5, (no >> 4) * s + 1.5, s - 4, s - 4);
+			g.strokeStyle = style;
+			g.strokeRect(left + (no & 15) * s + 0.5, (no >> 4) * s + 0.5, s - 2, s - 2);
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// drawRow
+	// Desc		: 選んでいる1本を、大きく出す
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	drawRow() {
+		const colors = ACE.app.palette().colors;
+		const isBanked = ACE.viewPalette.isBanked();
+		const [now, spare] = ACE.app.color();
+		const first = now & 0xf0;
+		ACE.$('row-title').textContent = isBanked ? ('パレット ' + (now >> 4)) : (first + '〜' + (first + 15) + ' 番');
+		Array.from(ACE.$('row').children).forEach((button, i) => {
+			const no = first + i;
+			const isClear = ACE.viewPalette.isClear(no);
+			const isInside = ACE.viewPalette.isSameBank(now, spare) && (no > Math.min(now, spare)) && (no < Math.max(now, spare));
+			button.className = ((no === now) ? 'now' : '') + ((no === spare) ? ' spare' : '') + (isInside ? ' inside' : '') +
+				(((i === ACE.viewPalette.dragTo) && (i !== ACE.viewPalette.dragFrom)) ? ' drop' : '');
+			button.title = ACE.viewPalette.nameOf(no) + (isClear ? '（透明）' : '');
+			button.firstChild.className = isClear ? 'clear' : '';
+			button.firstChild.style.background = isClear ? '' : ACE.color.css(colors[no]);
+			button.lastChild.textContent = isClear ? '透明' : (isBanked ? i : no);
 		});
+	},
+	//--------------------------------------------------------------------------------------------------
+	// drawEditor
+	// Desc		: 「この色を変える」を描く。つまみの帯には、そこへ動かしたときの色を出す
+	// Param	: 今の色
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	drawEditor(color) {
+		for (const channel of ACE.CHANNELS) {
+			const slider = ACE.$(channel.id);
+			const stops = Array.from({ length: 16 }, (none, i) => ACE.color.css(channel.set(color, Math.round(i * channel.max / 15))));
+			slider.value = channel.get(color);
+			slider.style.background = 'linear-gradient(to right,' + stops.join(',') + ')';
+			ACE.$(channel.id + '-number').value = channel.get(color);
+		}
+		if (document.activeElement !== ACE.$('rgb')) {
+			ACE.$('rgb').value = '#' + ACE.color.toRgb(color).map((n) => n.toString(16).padStart(2, '0')).join('');
+		}
 	},
 	//--------------------------------------------------------------------------------------------------
 	// refresh
@@ -127,65 +541,27 @@ ACE.viewPalette = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	refresh() {
-		const sheet = ACE.app.sheet();
+		const view = ACE.viewPalette;
+		const colors = ACE.app.palette().colors;
 		const [now, spare] = ACE.app.color();
-		const color = sheet.palette[now];
-		const count = ACE.viewPalette.count();
+		const color = colors[now];
+		view.drawOverview();
+		view.drawRow();
+		view.drawEditor(color);
 
-		const palette = ACE.$('palette');
-		const s = ACE.PALETTE_CELL;
-		palette.width = 16 * s;
-		palette.height = (count / 16) * s;
-		const g = palette.getContext('2d');
-		for (let i = 0; i < count; i++) {
-			g.fillStyle = ACE.color.css(sheet.palette[i]);
-			g.fillRect((i & 15) * s, (i >> 4) * s, s - 1, s - 1);
+		// 今の色は、絵のそば（道具の下）にも、同じように出す
+		for (const [id, no] of [['now', now], ['now-2', now], ['now-3', now], ['spare', spare], ['spare-2', spare]]) {
+			ACE.$(id).classList.toggle('clear', view.isClear(no));
+			ACE.$(id).style.background = view.isClear(no) ? '' : ACE.color.css(colors[no]);
 		}
-		const mark = (no, style) => {
-			g.strokeStyle = '#000';
-			g.strokeRect((no & 15) * s + 1.5, (no >> 4) * s + 1.5, s - 4, s - 4);
-			g.strokeStyle = style;
-			g.strokeRect((no & 15) * s + 0.5, (no >> 4) * s + 0.5, s - 2, s - 2);
-		};
-		if (sheet.info.colors === 16) {
-			g.strokeStyle = 'rgba(255,211,90,0.8)';
-			g.strokeRect(0.5, (now >> 4) * s - 0.5, 16 * s - 1, s);
-		}
-		mark(spare, '#8fb0ff');
-		mark(now, '#fff');
-
-		const uv = ACE.$('uv');
-		const c = ACE.UV_CELL;
-		uv.width = 16 * c;
-		uv.height = 16 * c;
-		const h = uv.getContext('2d');
-		for (let v = 0; v < 16; v++) {
-			for (let u = 0; u < 16; u++) {
-				const cell = ACE.color.make(color >> 8, u, v);
-				const x = u * c;
-				const y = (15 - v) * c;
-				h.fillStyle = ACE.color.css(cell);
-				h.fillRect(x, y, c - 1, c - 1);
-				if (ACE.color.isClipped(cell)) {
-					h.fillStyle = 'rgba(0,0,0,0.55)';
-					h.fillRect(x + c - 6, y + c - 6, 4, 4);
-				}
-			}
-		}
-		h.strokeStyle = '#000';
-		h.strokeRect(((color >> 4) & 15) * c + 1.5, (15 - (color & 15)) * c + 1.5, c - 4, c - 4);
-		h.strokeStyle = '#fff';
-		h.strokeRect(((color >> 4) & 15) * c + 0.5, (15 - (color & 15)) * c + 0.5, c - 2, c - 2);
-
-		ACE.$('now').style.background = ACE.color.css(color);
-		ACE.$('spare').style.background = ACE.color.css(sheet.palette[spare]);
-		ACE.$('y').value = color >> 8;
-		ACE.$('y-number').value = color >> 8;
-		ACE.$('u-number').value = (color >> 4) & 15;
-		ACE.$('v-number').value = color & 15;
-		ACE.$('color-info').textContent = ((sheet.info.colors === 16) ? ('パレット ' + (now >> 4) + ' の ' + (now & 15)) : (now + ' 番')) +
-			((((sheet.info.colors === 16) ? (now & 15) : now) === 0) ? '（透明）' : '') + '　0x' + color.toString(16).toUpperCase().padStart(4, '0');
-		ACE.$('color-warn').textContent = ACE.color.isClipped(color) ? '画面に出せない色です。色合いが変わって見えます' : '';
-		ACE.$('assign').disabled = (sheet.info.colors !== 16);
+		ACE.$('color-info').textContent = view.nameOf(now);
+		ACE.$('pair-now').textContent = view.nameOf(now);
+		ACE.$('pair-spare').textContent = view.nameOf(spare);
+		ACE.$('bank-paste').disabled = (view.bankClip === null);
+		ACE.$('color-hex').textContent = '0x' + color.toString(16).toUpperCase().padStart(4, '0');
+		ACE.$('tool-color-info').textContent = view.isBanked() ? ((now >> 4) + ' の ' + (now & 15) + ' 番') : (now + ' 番');
+		ACE.$('color-warn').textContent = view.isClear(now) ? 'この番号は透明です。打つと、消えます。色は、1番から使います'
+			: (ACE.color.isClipped(color) ? '画面に出せない色です。色合いが変わって見えます' : '');
+		ACE.$('assign').disabled = !view.isBanked() || (ACE.app.mode !== 'dot');
 	}
 };

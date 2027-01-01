@@ -5,13 +5,24 @@
 'use strict';
 
 ACE.UNDO_MAX = 200;
+ACE.STORE_KEY = 'huz-ace';				// 閉じても続きから始められるように、ブラウザの中に控えておく場所
 ACE.$ = (id) => document.getElementById(id);
+
+// 3種類のデータの、扱いの違い
+ACE.KINDS = {
+	cg: { list: 'chargens', no: 'chargenNo', title: 'キャラジェネ' },
+	pal: { list: 'palettes', no: 'paletteNo', title: 'パレット' },
+	anm: { list: 'anims', no: 'animNo', title: 'アニメーション' }
+};
 
 ACE.app = {
 	project: null,
-	sheetNo: 0,
-	cursors: [],							// 面ごとの、編集する範囲
-	colors: [],								// 面ごとの、選んでいる色と、控えの色（0〜255）
+	mode: 'dot',							// 'dot' か 'anim'
+	chargenNo: 0,							// 編集しているもの
+	paletteNo: 0,
+	animNo: 0,
+	cursors: new Map(),						// キャラジェネごとの、枠（名前で引く）
+	colors: [15, 1],						// 選んでいる色と、2色目（0〜255）
 	tool: 'pen',
 	rightErases: false,						// 右クリックで、色を吸う代わりに、透明にする
 	clip: null,
@@ -20,34 +31,58 @@ ACE.app = {
 	before: null,							// 変える前の控え
 	path: null,
 	name: '名前なし.ace',
+	isDirty: false,
+	storeTimer: 0,
 	views: [],								// 描き直す部品
 
 	//--------------------------------------------------------------------------------------------------
 	// sheet
-	// Desc		: 今の面のシート
+	// Desc		: 編集しているキャラジェネ
 	// Param	: なし
-	// Return	: シート
+	// Return	: キャラジェネ
 	//--------------------------------------------------------------------------------------------------
 	sheet() {
-		return ACE.app.project.sheets[ACE.app.sheetNo];
+		return ACE.app.project.chargens[ACE.app.chargenNo];
+	},
+	//--------------------------------------------------------------------------------------------------
+	// palette
+	// Desc		: 編集しているパレット
+	// Param	: なし
+	// Return	: パレット
+	//--------------------------------------------------------------------------------------------------
+	palette() {
+		return ACE.app.project.palettes[ACE.app.paletteNo];
+	},
+	//--------------------------------------------------------------------------------------------------
+	// anim
+	// Desc		: 編集しているアニメーション
+	// Param	: なし
+	// Return	: アニメーション
+	//--------------------------------------------------------------------------------------------------
+	anim() {
+		return ACE.app.project.anims[ACE.app.animNo];
 	},
 	//--------------------------------------------------------------------------------------------------
 	// cursor
-	// Desc		: 今の面の、編集する範囲
+	// Desc		: 編集する範囲
 	// Param	: なし
 	// Return	: 四角
 	//--------------------------------------------------------------------------------------------------
 	cursor() {
-		return ACE.app.cursors[ACE.app.sheetNo];
+		const name = ACE.app.sheet().name;
+		if (!ACE.app.cursors.has(name)) {
+			ACE.app.cursors.set(name, { x: 0, y: 0, w: 32, h: 32 });
+		}
+		return ACE.app.cursors.get(name);
 	},
 	//--------------------------------------------------------------------------------------------------
 	// color
-	// Desc		: 選んでいる色。[0] が今の色、[1] が控え
+	// Desc		: 選んでいる色。[0] が今の色、[1] が2色目
 	// Param	: なし
 	// Return	: 番号の配列
 	//--------------------------------------------------------------------------------------------------
 	color() {
-		return ACE.app.colors[ACE.app.sheetNo];
+		return ACE.app.colors;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// refresh
@@ -70,6 +105,55 @@ ACE.app = {
 		ACE.$('message').textContent = text;
 	},
 	//--------------------------------------------------------------------------------------------------
+	// setDirty
+	// Desc		: 保存していない変更があるかを決める。あれば、少し後で、控えを取る
+	// Param	: あるなら true
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	setDirty(isDirty) {
+		ACE.app.isDirty = isDirty;
+		ACE.host.setDirty(isDirty, ACE.app.name);
+		clearTimeout(ACE.app.storeTimer);
+		ACE.app.storeTimer = setTimeout(ACE.app.store, 800);
+	},
+	//--------------------------------------------------------------------------------------------------
+	// store
+	// Desc		: 続きから始められるように、控えを取る。取れなくても、編集は続けられる
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	store() {
+		try {
+			localStorage.setItem(ACE.STORE_KEY, JSON.stringify({
+				name: ACE.app.name, isDirty: ACE.app.isDirty, text: ACE.project.toText(ACE.app.project)
+			}));
+		}
+		catch (error) {
+			console.warn(error);
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// resume
+	// Desc		: 控えがあれば、続きから始める
+	// Param	: なし
+	// Return	: 始めたら true
+	//--------------------------------------------------------------------------------------------------
+	resume() {
+		try {
+			const saved = JSON.parse(localStorage.getItem(ACE.STORE_KEY));
+			if (!saved || !saved.isDirty) {
+				return false;
+			}
+			ACE.app.load(ACE.project.fromText(saved.text), null, saved.name);
+			ACE.app.setDirty(true);
+			ACE.app.message('前回の続きから始めました。最初からなら「新規」を押します');
+			return true;
+		}
+		catch (error) {
+			return false;
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
 	// load
 	// Desc		: プロジェクトを入れ替える
 	// Param	: プロジェクト
@@ -79,31 +163,41 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	load(project, path, name) {
 		ACE.app.project = project;
-		ACE.app.cursors = ACE.SHEETS.map((info) => ({ x: 0, y: 0, w: 32, h: 32 }));
-		ACE.app.colors = ACE.SHEETS.map(() => [15, 1]);
+		ACE.app.chargenNo = 0;
+		ACE.app.animNo = 0;
+		ACE.app.cursors = new Map();
+		ACE.app.colors = [15, 1];
 		ACE.app.undoList = [];
 		ACE.app.redoList = [];
 		ACE.app.before = null;
 		ACE.app.path = path;
 		ACE.app.name = name;
-		ACE.host.setDirty(false, name);
-		ACE.viewMotion.reset();
+		ACE.app.followPalette(ACE.app.sheet().palette);
+		ACE.viewAnim.reset();
+		ACE.app.setDirty(false);
 		ACE.app.refresh();
 	},
 	//--------------------------------------------------------------------------------------------------
+	// followPalette
+	// Desc		: 名前のパレットに切り替える。なければ、今のまま
+	// Param	: 名前
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	followPalette(name) {
+		const no = ACE.app.project.palettes.findIndex((palette) => palette.name === name);
+		ACE.app.paletteNo = (no >= 0) ? no : Math.min(ACE.app.paletteNo, ACE.app.project.palettes.length - 1);
+	},
+	//--------------------------------------------------------------------------------------------------
 	// snapshot
-	// Desc		: 今の面を、丸ごと写す。取り消しに使う
+	// Desc		: 今の状態の控え。中身は写さず、どれがあったかだけを持つ（変える側が、写しを作ってから変える）
 	// Param	: なし
 	// Return	: 控え
 	//--------------------------------------------------------------------------------------------------
 	snapshot() {
-		const sheet = ACE.app.sheet();
+		const app = ACE.app;
 		return {
-			sheetNo: ACE.app.sheetNo,
-			dots: sheet.dots.slice(),
-			banks: sheet.banks.slice(),
-			palette: sheet.palette.slice(),
-			motions: JSON.stringify(sheet.motions)
+			chargens: app.project.chargens.slice(), palettes: app.project.palettes.slice(), anims: app.project.anims.slice(),
+			chargenNo: app.chargenNo, paletteNo: app.paletteNo, animNo: app.animNo, mode: app.mode, select: ACE.viewAnim.getSelect()
 		};
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -113,23 +207,35 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	restore(shot) {
-		const sheet = ACE.app.project.sheets[shot.sheetNo];
-		sheet.dots = shot.dots.slice();
-		sheet.banks = shot.banks.slice();
-		sheet.palette = shot.palette.slice();
-		sheet.motions = JSON.parse(shot.motions);
-		ACE.app.sheetNo = shot.sheetNo;
+		const app = ACE.app;
+		app.project = { chargens: shot.chargens, palettes: shot.palettes, anims: shot.anims };
+		app.chargenNo = shot.chargenNo;
+		app.paletteNo = shot.paletteNo;
+		app.animNo = shot.animNo;
+		app.mode = shot.mode;
+		ACE.viewAnim.setSelect(shot.select);
 	},
 	//--------------------------------------------------------------------------------------------------
 	// begin
 	// Desc		: 変え始める。このあと end までが、取り消しの1回分
+	//			: 編集しているものを、写しに入れ替える。元のものは、控えの側に残る
 	// Param	: なし
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	begin() {
-		if (ACE.app.before === null) {
-			ACE.app.before = ACE.app.snapshot();
+		const app = ACE.app;
+		if (app.before !== null) {
+			return;
 		}
+		app.before = app.snapshot();
+		const project = app.project;
+		const sheet = app.sheet();
+		const palette = app.palette();
+		app.project = {
+			chargens: project.chargens.map((item) => (item === sheet) ? Object.assign({}, item, { dots: item.dots.slice(), banks: item.banks.slice() }) : item),
+			palettes: project.palettes.map((item) => (item === palette) ? { name: item.name, colors: item.colors.slice(), uses: item.uses.slice() } : item),
+			anims: project.anims.map((item) => structuredClone(item))
+		};
 	},
 	//--------------------------------------------------------------------------------------------------
 	// end
@@ -147,13 +253,13 @@ ACE.app = {
 		}
 		ACE.app.before = null;
 		ACE.app.redoList = [];
-		ACE.host.setDirty(true, ACE.app.name);
+		ACE.app.setDirty(true);
 		ACE.app.refresh();
 	},
 	//--------------------------------------------------------------------------------------------------
 	// edit
 	// Desc		: 1回で済む変更をする
-	// Param	: 変える関数（シート、編集する範囲）
+	// Param	: 変える関数（キャラジェネ、編集する範囲）
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	edit(change) {
@@ -175,13 +281,250 @@ ACE.app = {
 		if ((from.length === 0) || (ACE.app.before !== null)) {
 			return;
 		}
-		const shot = from.pop();
-		ACE.app.sheetNo = shot.sheetNo;
 		to.push(ACE.app.snapshot());
-		ACE.app.restore(shot);
-		ACE.host.setDirty(true, ACE.app.name);
-		ACE.viewMotion.clamp();
+		ACE.app.restore(from.pop());
+		ACE.app.setDirty(true);
 		ACE.app.refresh();
+	},
+	//--------------------------------------------------------------------------------------------------
+	// setMode
+	// Desc		: ドットとアニメーションを切り替える
+	// Param	: 'dot' か 'anim'
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	setMode(mode) {
+		if (ACE.app.before !== null) {
+			return;
+		}
+		ACE.app.mode = mode;
+		ACE.app.followPalette((mode === 'anim') ? ACE.app.anim().palette : ACE.app.sheet().palette);
+		ACE.viewAnim.stop();
+		ACE.app.refresh();
+	},
+	//--------------------------------------------------------------------------------------------------
+	// select
+	// Desc		: 編集するものを切り替える
+	// Param	: 種類（'cg'、'pal'、'anm'）
+	//			: 番号
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	select(kind, no) {
+		const app = ACE.app;
+		if (app.before !== null) {
+			return;
+		}
+		app[ACE.KINDS[kind].no] = no;
+		if (kind === 'pal') {
+			// 一緒に使うパレットとして、覚えておく。次に開いたときも、この組になる
+			const user = (app.mode === 'anim') ? app.anim() : app.sheet();
+			user.palette = app.palette().name;
+		}
+		else if ((kind === 'anm') || (app.mode === 'dot')) {
+			app.followPalette(((kind === 'anm') ? app.anim() : app.sheet()).palette);
+		}
+		if (kind === 'anm') {
+			ACE.viewAnim.reset();
+		}
+		app.refresh();
+	},
+	//--------------------------------------------------------------------------------------------------
+	// selectPlane
+	// Desc		: 面を切り替える。その面のキャラジェネが何枚かあれば、押すたびに次へ。なければ作る
+	// Param	: 面の番号（0〜3）
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	selectPlane(planeNo) {
+		const list = ACE.app.project.chargens;
+		const info = ACE.PLANES[planeNo];
+		const numbers = list.map((item, no) => no).filter((no) => list[no].info.id === info.id);
+		if (numbers.length === 0) {
+			ACE.app.addChargen(info.id);
+			return;
+		}
+		ACE.app.select('cg', numbers[(numbers.indexOf(ACE.app.chargenNo) + 1) % numbers.length]);
+	},
+	//--------------------------------------------------------------------------------------------------
+	// addChargen
+	// Desc		: キャラジェネを足す
+	// Param	: 面の id
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	addChargen(plane) {
+		ACE.app.edit(() => {
+			const list = ACE.app.project.chargens;
+			const info = ACE.PLANES.find((p) => p.id === plane);
+			const near = list.find((item) => item.info.id === info.id) || ACE.app.sheet();
+			list.push(ACE.project.createChargen(ACE.project.uniqueName(list, info.name + '1'), plane, near.palette));
+			ACE.app.chargenNo = list.length - 1;
+		});
+	},
+	//--------------------------------------------------------------------------------------------------
+	// setSheetColors
+	// Desc		: 今のキャラジェネの色数を変える
+	// Param	: 色数
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	setSheetColors(colors) {
+		ACE.app.edit((sheet) => ACE.project.setColors(sheet, colors));
+	},
+	//--------------------------------------------------------------------------------------------------
+	// addItem
+	// Desc		: 足す。パレットは、今のものを写す（色違いを作るのに便利）
+	// Param	: 種類
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	addItem(kind) {
+		if (kind === 'cg') {
+			ACE.app.addChargen(ACE.app.sheet().info.id);
+			return;
+		}
+		ACE.app.edit(() => {
+			const list = ACE.app.project[ACE.KINDS[kind].list];
+			if (kind === 'pal') {
+				const from = ACE.app.palette();
+				list.push({ name: ACE.project.uniqueName(list, from.name), colors: from.colors.slice(), uses: from.uses.slice() });
+			}
+			else {
+				list.push(ACE.project.createAnim(ACE.project.uniqueName(list, 'アニメ1'), ACE.app.palette().name));
+				ACE.viewAnim.reset();
+			}
+			ACE.app[ACE.KINDS[kind].no] = list.length - 1;
+		});
+	},
+	//--------------------------------------------------------------------------------------------------
+	// renameItem
+	// Desc		: 名前を変える。その名前で指しているところも、一緒に変える
+	// Param	: 種類
+	//			: 新しい名前
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	renameItem(kind, text) {
+		ACE.app.edit(() => {
+			const project = ACE.app.project;
+			const list = project[ACE.KINDS[kind].list];
+			const item = list[ACE.app[ACE.KINDS[kind].no]];
+			const from = item.name;
+			item.name = ACE.project.uniqueName(list, text, item);
+			if (kind === 'cg') {
+				ACE.app.cursors.set(item.name, ACE.app.cursors.get(from) || { x: 0, y: 0, w: 32, h: 32 });
+				ACE.project.eachPart(project, (part) => {
+					part.chargen = (part.chargen === from) ? item.name : part.chargen;
+				});
+			}
+			else if (kind === 'pal') {
+				project.chargens = project.chargens.map((c) => (c.palette === from) ? Object.assign({}, c, { palette: item.name }) : c);
+				for (const anim of project.anims) {
+					anim.palette = (anim.palette === from) ? item.name : anim.palette;
+				}
+			}
+		});
+	},
+	//--------------------------------------------------------------------------------------------------
+	// deleteItem
+	// Desc		: 消す。最後の1つは消せない
+	// Param	: 種類
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	async deleteItem(kind) {
+		const info = ACE.KINDS[kind];
+		const list = ACE.app.project[info.list];
+		const name = list[ACE.app[info.no]].name;
+		if (list.length < 2) {
+			ACE.app.message('最後の1つなので、消せません');
+			return;
+		}
+		let count = 0;
+		if (kind === 'cg') {
+			ACE.project.eachPart(ACE.app.project, (part) => {
+				count += (part.chargen === name) ? 1 : 0;
+			});
+		}
+		const note = (count > 0) ? ('アニメーションの ' + count + ' 個の部品で使っています。その部品は、表示されなくなります。') : '';
+		if ((await ACE.app.ask('「' + name + '」を消しますか？ ' + note, ['消す', 'やめる'])) !== 0) {
+			return;
+		}
+		ACE.app.edit(() => {
+			ACE.app.project[info.list].splice(ACE.app[info.no], 1);
+			ACE.app[info.no] = Math.max(0, ACE.app[info.no] - 1);
+			ACE.app.followPalette((ACE.app.mode === 'anim') ? ACE.app.anim().palette : ACE.app.sheet().palette);
+			if (kind === 'anm') {
+				ACE.viewAnim.reset();
+			}
+		});
+	},
+	//--------------------------------------------------------------------------------------------------
+	// readItem
+	// Desc		: 1つのファイルから読んで、足す。同じ名前があれば、入れ替えるか聞く
+	// Param	: 種類
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	async readItem(kind) {
+		const info = ACE.KINDS[kind];
+		const file = await ACE.host.open(info.title, [kind]);
+		if (!file) {
+			return;
+		}
+		try {
+			const item = ACE.project.itemFromText(kind, new TextDecoder().decode(file.data));
+			const at = ACE.app.project[info.list].findIndex((other) => other.name === item.name);
+			const choice = (at < 0) ? 1 : await ACE.app.ask('「' + item.name + '」は、もうあります', ['入れ替える', '別の名前で足す', 'やめる']);
+			if ((choice < 0) || (choice > 1)) {
+				return;
+			}
+			ACE.app.edit(() => {
+				const list = ACE.app.project[info.list];
+				if (choice === 0) {
+					list[at] = item;
+					ACE.app[info.no] = at;
+				}
+				else {
+					item.name = ACE.project.uniqueName(list, item.name);
+					list.push(item);
+					ACE.app[info.no] = list.length - 1;
+				}
+				if (kind === 'cg') {
+					ACE.app.followPalette(item.palette);
+				}
+				if (kind === 'anm') {
+					ACE.viewAnim.reset();
+				}
+			});
+			ACE.app.message('「' + item.name + '」を読みました');
+		}
+		catch (error) {
+			ACE.app.message('読めませんでした: ' + error.message);
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// writeItem
+	// Desc		: 今のものを、1つのファイルに書く
+	// Param	: 種類
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	async writeItem(kind) {
+		const info = ACE.KINDS[kind];
+		const item = ACE.app.project[info.list][ACE.app[info.no]];
+		await ACE.app.write(item.name + '.' + kind, info.title, kind, new TextEncoder().encode(ACE.project.itemToText(kind, item)));
+	},
+	//--------------------------------------------------------------------------------------------------
+	// write
+	// Desc		: ファイルに書いて、結果を知らせる
+	// Param	: 初めの名前
+	//			: 種類の説明
+	//			: 拡張子
+	//			: バイト列
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	async write(name, title, extension, data) {
+		try {
+			const file = await ACE.host.save(null, name.replace(/[\\/:*?"<>|]/g, '_'), title, extension, data);
+			if (file) {
+				ACE.app.message(file.name + ' に書きました');
+			}
+		}
+		catch (error) {
+			ACE.app.message('書けませんでした: ' + error.message);
+		}
 	},
 	//--------------------------------------------------------------------------------------------------
 	// setCursor
@@ -193,7 +536,8 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	setCursor(x, y, w, h) {
-		const info = ACE.app.sheet().info;
+		const sheet = ACE.app.sheet();
+		const info = sheet.info;
 		const cursor = ACE.app.cursor();
 		if (ACE.app.before !== null) {
 			return;
@@ -204,25 +548,11 @@ ACE.app = {
 		cursor.y = Math.max(0, Math.min(info.h - cursor.h, Math.floor(y / info.unit) * info.unit));
 
 		// 絵のあるところへ動いたら、そこのパレットを選ぶ
-		const sheet = ACE.app.sheet();
 		if ((info.colors === 16) && !ACE.project.isEmpty(sheet, cursor)) {
 			const bank = ACE.project.bankAt(sheet, cursor.x, cursor.y);
-			ACE.app.colors[ACE.app.sheetNo] = ACE.app.color().map((color) => bank * ACE.BANK + (color & 15));
+			ACE.app.colors = ACE.app.colors.map((color) => bank * ACE.BANK + (color & 15));
 		}
 		ACE.app.refresh();
-	},
-	//--------------------------------------------------------------------------------------------------
-	// setSheet
-	// Desc		: 面を切り替える
-	// Param	: 番号（0〜）
-	// Return	: なし
-	//--------------------------------------------------------------------------------------------------
-	setSheet(no) {
-		if (ACE.app.before === null) {
-			ACE.app.sheetNo = no;
-			ACE.viewMotion.reset();
-			ACE.app.refresh();
-		}
 	},
 	//--------------------------------------------------------------------------------------------------
 	// setColor
@@ -231,26 +561,30 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	setColor(no) {
-		ACE.app.color()[0] = no;
+		ACE.app.colors[0] = no;
 		ACE.app.refresh();
 	},
 	//--------------------------------------------------------------------------------------------------
 	// swapColor
-	// Desc		: 今の色と、控えの色を入れ替える
+	// Desc		: 今の色と、2色目を持ち替える
 	// Param	: なし
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	swapColor() {
-		ACE.app.color().reverse();
+		ACE.app.colors.reverse();
 		ACE.app.refresh();
 	},
 	//--------------------------------------------------------------------------------------------------
 	// flip
-	// Desc		: 左右か上下に反転する
+	// Desc		: 左右か上下に反転する。アニメーションでは、選んでいる部品
 	// Param	: 左右なら true
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	flip(isX) {
+		if (ACE.app.mode === 'anim') {
+			ACE.viewAnim.flipPart(isX);
+			return;
+		}
 		ACE.app.edit((sheet, area) => ACE.draw.remap(sheet, area, (x, y) => isX ? [area.w - 1 - x, y] : [x, area.h - 1 - y]));
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -285,7 +619,7 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	assignBank() {
 		if (ACE.app.sheet().info.colors === 16) {
-			ACE.app.edit((sheet, area) => ACE.project.setBank(sheet, area, ACE.app.color()[0] >> 4));
+			ACE.app.edit((sheet, area) => ACE.project.setBank(sheet, area, ACE.app.colors[0] >> 4));
 		}
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -327,10 +661,7 @@ ACE.app = {
 	// Return	: よければ true
 	//--------------------------------------------------------------------------------------------------
 	async isSafeToDiscard() {
-		if (!document.title.startsWith('●')) {
-			return true;
-		}
-		return (await ACE.app.ask('保存していない変更があります。捨ててよいですか？', ['捨てる', 'やめる'])) === 0;
+		return !ACE.app.isDirty || ((await ACE.app.ask('保存していない変更があります。捨ててよいですか？', ['捨てる', 'やめる'])) === 0);
 	},
 	//--------------------------------------------------------------------------------------------------
 	// ask
@@ -378,14 +709,13 @@ ACE.app = {
 	async openSample() {
 		if (await ACE.app.isSafeToDiscard()) {
 			ACE.app.load(ACE.project.fromText(ACE.SAMPLE), null, '見本.ace');
-			ACE.app.cursors[0] = { x: 0, y: 0, w: 32, h: 32 };
-			ACE.app.colors[0] = [18, 17];
+			ACE.app.colors = [18, 17];
 			ACE.app.setCursor(0, 0);
 		}
 	},
 	//--------------------------------------------------------------------------------------------------
 	// open
-	// Desc		: ファイルを開く
+	// Desc		: まとめたファイルを開く
 	// Param	: なし
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
@@ -407,7 +737,7 @@ ACE.app = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// save
-	// Desc		: 保存する
+	// Desc		: 全部をまとめて保存する
 	// Param	: 場所を聞き直すなら true
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
@@ -418,7 +748,7 @@ ACE.app = {
 			if (file) {
 				ACE.app.path = file.path;
 				ACE.app.name = file.name;
-				ACE.host.setDirty(false, file.name);
+				ACE.app.setDirty(false);
 				ACE.app.message(file.name + ' に保存しました');
 			}
 		}
@@ -456,21 +786,22 @@ ACE.app = {
 		context.drawImage(bitmap, 0, 0);
 		const rgba = context.getImageData(0, 0, w, h).data;
 
-		const choice = await ACE.app.ask(bitmap.width + '×' + bitmap.height + ' の画像です。色をどうしますか？', ['パレットも作る', '今のパレットに合わせる', 'やめる']);
+		const bank = (info.colors === 16) ? (ACE.app.colors[0] >> 4) : 0;
+		const target = '「' + ACE.app.palette().name + '」' + ((info.colors === 16) ? ('の ' + bank + ' 番') : '');
+		const choice = await ACE.app.ask(bitmap.width + '×' + bitmap.height + ' の画像です。色をどうしますか？', [target + ' を作り直す', '今の色に合わせる', 'やめる']);
 		if ((choice < 0) || (choice > 1)) {
 			return;
 		}
 		ACE.app.edit((sheet) => {
-			const bank = (info.colors === 16) ? (ACE.app.color()[0] >> 4) : 0;
+			const colors = ACE.app.palette().colors;
 			const first = bank * ACE.BANK;
 			if (choice === 0) {
 				const made = ACE.image.quantize(rgba, info.colors - 1);
 				for (let i = 1; i < info.colors; i++) {
-					sheet.palette[first + i] = made[i - 1] || ACE.color.BLACK;
+					colors[first + i] = made[i - 1] || ACE.color.BLACK;
 				}
 			}
-			const palette = Array.from(sheet.palette.slice(first, first + info.colors));
-			ACE.draw.paste(sheet, area.x, area.y, ACE.image.toClip(rgba, w, h, palette, info.colors, bank));
+			ACE.draw.paste(sheet, area.x, area.y, ACE.image.toClip(rgba, w, h, Array.from(colors.slice(first, first + info.colors)), info.colors, bank));
 		});
 		if ((w < bitmap.width) || (h < bitmap.height)) {
 			ACE.app.message('シートに入らない分は、切り捨てました');
@@ -483,16 +814,31 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	async exportImage() {
-		const info = ACE.app.sheet().info;
+		const sheet = ACE.app.sheet();
 		const choice = await ACE.app.ask('PNG にします。0番の色は、透明になります', ['枠の中だけ', 'シート全部', 'やめる']);
 		if ((choice < 0) || (choice > 1)) {
 			return;
 		}
-		const area = (choice === 0) ? ACE.app.cursor() : { x: 0, y: 0, w: info.w, h: info.h };
-		const blob = await new Promise((resolve) => ACE.image.toCanvas(ACE.app.sheet(), area).toBlob(resolve, 'image/png'));
-		const file = await ACE.host.save(null, info.id + '.png', 'PNG', 'png', new Uint8Array(await blob.arrayBuffer()));
-		if (file) {
-			ACE.app.message(file.name + ' に書き出しました');
+		const area = (choice === 0) ? ACE.app.cursor() : { x: 0, y: 0, w: sheet.info.w, h: sheet.info.h };
+		const canvas = ACE.image.toCanvas(sheet, ACE.app.palette().colors, area);
+		const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+		await ACE.app.write(sheet.name + '.png', 'PNG', 'png', new Uint8Array(await blob.arrayBuffer()));
+	}
+};
+
+//--------------------------------------------------------------------------------------------------
+// eachPart
+// Desc		: 全部のアニメーションの、全部の部品を、順に渡す
+// Param	: プロジェクト
+//			: 部品ごとに呼ぶ関数
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+ACE.project.eachPart = (project, visit) => {
+	for (const anim of project.anims) {
+		for (const motion of anim.motions) {
+			for (const frame of motion.frames) {
+				frame.parts.forEach(visit);
+			}
 		}
 	}
 };
