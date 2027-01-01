@@ -63,15 +63,16 @@ ACE.draw = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// ellipse
-	// Desc		: 四角に入る楕円の枠
+	// Desc		: 四角に入る楕円。塗るか、枠だけか
 	// Param	: 角の X
 	//			: 角の Y
 	//			: 向かいの角の X
 	//			: 向かいの角の Y
+	//			: 塗るなら true
 	//			: 点ごとに呼ぶ関数
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
-	ellipse(x0, y0, x1, y1, put) {
+	ellipse(x0, y0, x1, y1, isFill, put) {
 		const left = Math.min(x0, x1);
 		const top = Math.min(y0, y1);
 		const w = Math.abs(x1 - x0) + 1;
@@ -83,7 +84,7 @@ ACE.draw = {
 		};
 		for (let y = 0; y < h; y++) {
 			for (let x = 0; x < w; x++) {
-				if (isIn(x, y) && !(isIn(x - 1, y) && isIn(x + 1, y) && isIn(x, y - 1) && isIn(x, y + 1))) {
+				if (isIn(x, y) && (isFill || !(isIn(x - 1, y) && isIn(x + 1, y) && isIn(x, y - 1) && isIn(x, y + 1)))) {
 					put(left + x, top + y);
 				}
 			}
@@ -113,6 +114,26 @@ ACE.draw = {
 			}
 			sheet.dots[py * w + px] = color;
 			stack.push([px - 1, py], [px + 1, py], [px, py - 1], [px, py + 1]);
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// replace
+	// Desc		: 範囲の中の、同じ色の点を、全部別の色にする。16色の面では、同じパレットのマスだけ
+	// Param	: シート
+	//			: 範囲
+	//			: 見つける色を決める点の X（シートの座標）
+	//			: Y
+	//			: 新しい色の番号
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	replace(sheet, area, x, y, color) {
+		const from = ACE.project.colorAt(sheet, x, y);
+		for (let py = area.y; py < area.y + area.h; py++) {
+			for (let px = area.x; px < area.x + area.w; px++) {
+				if (ACE.project.colorAt(sheet, px, py) === from) {
+					sheet.dots[py * sheet.info.w + px] = color;
+				}
+			}
 		}
 	},
 	//--------------------------------------------------------------------------------------------------

@@ -79,7 +79,7 @@ ACE.onKey = (event) => {
 		a: ACE.viewAnim.addPart, n: ACE.viewAnim.addFrame, ' ': ACE.viewAnim.togglePlay, delete: ACE.viewAnim.deletePart
 	} : {
 		b: () => ACE.viewZoom.setTool('pen'), l: () => ACE.viewZoom.setTool('line'), r: () => ACE.viewZoom.setTool('rect'),
-		g: () => ACE.viewZoom.setTool('box'), e: () => ACE.viewZoom.setTool('ellipse'), f: () => ACE.viewZoom.setTool('fill'),
+		g: () => ACE.viewZoom.setTool('box'), e: () => ACE.viewZoom.setTool('ellipse'), d: () => ACE.viewZoom.setTool('disc'), c: () => ACE.viewZoom.setTool('replace'), f: () => ACE.viewZoom.setTool('fill'),
 		i: () => ACE.viewZoom.setTool('pick'), t: app.rotate, p: app.assignBank, delete: app.erase
 	});
 	if (commands[key]) {

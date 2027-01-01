@@ -8,11 +8,11 @@
 //--------------------------------------------------------------------------------------------------
 'use strict';
 
-// 面。colors は初めの色数で、choices の中から選び直せる（HuC6270 の BG は、2つ合わせると256色になる）
+// 面。SUP は HuC6270 のこと。SP がスプライト。colors は初めの色数で、choices の中から選び直せる（HuC6270 の BG は、2つ合わせると256色になる）
 // 色数が 16 なら、点の値は 0〜15 で、マスのパレット番号と合わせて色が決まる。それより多ければ、点の値がそのまま番号
 ACE.PLANES = [
-	{ id: 'sprite', name: 'スプライト', chip: 'HuC6270', w: 256, h: 512, colors: 16, choices: [16], unit: 16 },
-	{ id: 'bg', name: 'BG', chip: 'HuC6270', w: 256, h: 512, colors: 16, choices: [16, 256], unit: 8 },
+	{ id: 'sprite', name: 'SUP SP', chip: 'HuC6270', w: 256, h: 512, colors: 16, choices: [16], unit: 16 },
+	{ id: 'bg', name: 'SUP BG', chip: 'HuC6270', w: 256, h: 512, colors: 16, choices: [16, 256], unit: 8 },
 	{ id: 'king', name: 'KING', chip: 'HuC6272', w: 256, h: 512, colors: 256, choices: [16, 256], unit: 8 },
 	{ id: 'rainbow', name: 'RAINBOW', chip: 'HuC6271', w: 256, h: 240, colors: 128, choices: [128], unit: 8 }
 ];
@@ -32,7 +32,7 @@ ACE.project = {
 	create() {
 		return {
 			chargens: [
-				ACE.project.createChargen('スプライト1', 'sprite', 'パレット1'),
+				ACE.project.createChargen('SP1', 'sprite', 'パレット1'),
 				ACE.project.createChargen('BG1', 'bg', 'パレット1'),
 				ACE.project.createChargen('KING1', 'king', 'KINGの色'),
 				ACE.project.createChargen('RAINBOW1', 'rainbow', 'RAINBOWの色')
