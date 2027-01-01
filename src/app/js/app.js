@@ -10,9 +10,9 @@ ACE.$ = (id) => document.getElementById(id);
 
 // 3種類のデータの、扱いの違い
 ACE.KINDS = {
-	cg: { list: 'chargens', no: 'chargenNo', title: 'キャラジェネ' },
-	pal: { list: 'palettes', no: 'paletteNo', title: 'パレット' },
-	anm: { list: 'anims', no: 'animNo', title: 'アニメーション' }
+	cg: { list: 'chargens', no: 'chargenNo', title: 'キャラジェネ', extensions: ['ssg', 'scg', 'cg'] },
+	pal: { list: 'palettes', no: 'paletteNo', title: 'パレット', extensions: ['clut', 'pal'] },
+	anm: { list: 'anims', no: 'animNo', title: 'アニメーション', extensions: ['anm'] }
 };
 
 ACE.app = {
@@ -470,12 +470,20 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	async readItem(kind) {
 		const info = ACE.KINDS[kind];
-		const file = await ACE.host.open(info.title, [kind]);
+		const file = await ACE.host.open(info.title, info.extensions);
 		if (!file) {
 			return;
 		}
 		try {
-			const item = ACE.project.itemFromText(kind, new TextDecoder().decode(file.data));
+			const extension = file.name.toLowerCase().split('.').pop();
+			const name = file.name.replace(/\.[^.]*$/, '');
+			if (extension === 'clut') {
+				ACE.app.readClut(ACE.sup.decodeClut(file.data), file.name);
+				return;
+			}
+			const item = ((extension === 'ssg') || (extension === 'scg'))
+				? ACE.sup.decode(file.data, name, ACE.app.palette().name, ACE.app.colors[0] >> 4)
+				: ACE.project.itemFromText(kind, new TextDecoder().decode(file.data));
 			const at = ACE.app.project[info.list].findIndex((other) => other.name === item.name);
 			const choice = (at < 0) ? 1 : await ACE.app.ask('「' + item.name + '」は、もうあります', ['入れ替える', '別の名前で足す', 'やめる']);
 			if ((choice < 0) || (choice > 1)) {
@@ -514,8 +522,40 @@ ACE.app = {
 	async writeItem(kind) {
 		const info = ACE.KINDS[kind];
 		const item = ACE.app.project[info.list][ACE.app[info.no]];
+		if ((kind === 'cg') && (item.info.chip === 'HuC6270')) {
+			const extension = (item.info.id === 'sprite') ? 'ssg' : 'scg';
+			await ACE.app.write(item.name + '.' + extension, info.title, extension, ACE.sup.encode(item));
+			return;
+		}
+		if (kind === 'pal') {
+			const first = ACE.app.colors[0] & 0xf0;
+			const choice = await ACE.app.ask('「' + item.name + '」を書きます',
+				[first + '〜' + (first + 15) + '番の16色（.clut）', '256色（.clut）', '使い道の印も一緒に（.pal、ACE 用）', 'やめる']);
+			if ((choice < 0) || (choice > 2)) {
+				return;
+			}
+			if (choice < 2) {
+				const colors = (choice === 0) ? item.colors.slice(first, first + 16) : item.colors;
+				await ACE.app.write(item.name + ((choice === 0) ? ('-' + (first >> 4)) : '') + '.clut', 'CLUT', 'clut', ACE.sup.encodeClut(Array.from(colors)));
+				return;
+			}
+		}
 		await ACE.app.write(item.name + '.' + kind, info.title, kind, new TextEncoder().encode(ACE.project.itemToText(kind, item)));
 	},
+	//--------------------------------------------------------------------------------------------------
+	// readClut
+	// Desc		: .clut の色を、今のパレットに入れる。選んでいる行の先頭から、入るだけ
+	// Param	: 色の配列
+	//			: ファイルの名前
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	readClut(list, name) {
+		const first = (list.length >= ACE.COLOR_MAX) ? 0 : (ACE.app.colors[0] & 0xf0);
+		const count = Math.min(list.length, ACE.COLOR_MAX - first);
+		ACE.app.edit(() => ACE.app.palette().colors.set(list.slice(0, count), first));
+		ACE.app.message(name + ' の ' + count + ' 色を、「' + ACE.app.palette().name + '」の ' + first + ' 番から入れました');
+	},
+
 	//--------------------------------------------------------------------------------------------------
 	// write
 	// Desc		: ファイルに書いて、結果を知らせる

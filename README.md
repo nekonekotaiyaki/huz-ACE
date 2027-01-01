@@ -11,13 +11,15 @@ There are three kinds of data, kept apart from each other.
 
 | Data | Contents | Single file |
 |---|---|---|
-| Character generator | Dots. Any number of sheets for each plane | `.cg` |
-| Palette | 256 colors. 16-color planes use it as 16 rows of 16, shared by sprites and BG | `.pal` |
+| Character generator | Dots. Any number of sheets for each plane. SUP sheets are 256×256, made of four 128×128 blocks | `.ssg` (SUP SP), `.scg` (SUP BG), `.cg` (others) |
+| Palette | 256 colors. 16-color planes use it as 16 rows of 16, shared by sprites and BG | `.clut`, or `.pal` to keep the row labels |
 | Animation | Cells, each made by layering parts of character generators, and their order | `.anm` |
+
+`.ssg`, `.scg` and `.clut` are the same formats that `imageconv` of huz-c62tool makes. Without the 16-byte header, they can be sent to VRAM as they are. They carry no palette row numbers, since those belong to the BAT and the sprite table.
 
 "Save" (保存) puts everything in one `.ace` file. Single files are read and written with the buttons on the right.
 
-- **Planes** (F1–F4): SUP SP (HuC6270 sprites, 16 colors × 16), SUP BG (16 × 16, or 256 × 1), KING (same), RAINBOW (128 colors)
+- **Planes** (F1–F4): SUP SP (HuC6270 sprites) and SUP BG (both 16 colors × 16, or 256 × 1), KING (same), RAINBOW (128 colors)
 - **Dot mode** (F5): move the frame on the sheet to choose what to edit. Left click draws, right click picks a color (or erases, if you prefer). Lines, boxes, ellipses, fill, color replacement, flip, rotate, 1-dot shift
 - **Animation mode** (F6): place the frame contents as parts and layer them. Each part has its position, flips, palette row and order. Changing the row cell by cell makes a palette animation
 - **Palette:** the selected row is shown large, with numbers. Make a color with the Y, U and V sliders, or from RGB. Click two colors in a row to swap their places, make a gradient between them, or sort the range by brightness or hue. Dots can be renumbered along, so that the picture keeps its look. Each row can be labeled for SP or BG

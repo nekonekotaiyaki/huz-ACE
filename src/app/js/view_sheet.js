@@ -86,6 +86,12 @@ ACE.viewSheet = {
 				g.fillRect(0, y * s, canvas.width, 1);
 			}
 		}
+		// SUP は、128x128 の面に分かれる
+		if (info.chip === 'HuC6270') {
+			g.fillStyle = 'rgba(143,176,255,0.7)';
+			g.fillRect(ACE.sup.BLOCK * s, 0, 1, canvas.height);
+			g.fillRect(0, ACE.sup.BLOCK * s, canvas.width, 1);
+		}
 		g.strokeStyle = '#000';
 		g.strokeRect(area.x * s - 1.5, area.y * s - 1.5, area.w * s + 3, area.h * s + 3);
 		g.strokeStyle = '#ffd35a';
@@ -105,8 +111,12 @@ ACE.viewSheet = {
 			button.classList.toggle('on', ACE.PLANES[no].id === info.id);
 			button.disabled = (ACE.app.mode === 'anim') && (ACE.PLANES[no].id !== 'sprite');
 		});
-		const no = (area.y / info.unit) * (info.w / info.unit) + area.x / info.unit;
-		ACE.$('sheet-info').textContent = info.chip + '　' + info.colors + '色　' + info.unit + '×' + info.unit + ' の ' + no + ' 番（' + area.x + ', ' + area.y + '）';
+		let text = info.chip + '　' + info.colors + '色　（' + area.x + ', ' + area.y + '）';
+		if (info.chip === 'HuC6270') {
+			const no = ACE.sup.patternNo(info, area.x, area.y);
+			text += '　' + info.unit + '×' + info.unit + ' の ' + no + ' 番　先頭から +0x' + ACE.sup.address(info, no).toString(16).toUpperCase().padStart(4, '0') + ' ワード';
+		}
+		ACE.$('sheet-info').textContent = text;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// scrollToCursor
