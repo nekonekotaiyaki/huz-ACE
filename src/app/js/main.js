@@ -13,24 +13,34 @@
 ACE.onKey = (event) => {
 	const app = ACE.app;
 	const key = event.key.toLowerCase();
+	const isAnim = (app.mode === 'anim');
 	const isTyping = (event.target.tagName === 'INPUT') && ((event.target.type === 'text') || (event.target.type === 'number'));
 	if (ACE.$('ask').open) {
 		return;
 	}
-	if (/^f[1-4]$/.test(key)) {
+	if (/^f[1-6]$/.test(key)) {
+		const no = Number(key[1]);
 		event.preventDefault();
-		app.setSheet(Number(key[1]) - 1);
+		if (no <= 4) {
+			app.selectPlane(no - 1);
+		}
+		else {
+			app.setMode((no === 5) ? 'dot' : 'anim');
+		}
 		return;
 	}
 	if (event.ctrlKey || event.metaKey) {
 		const commands = {
-			s: () => app.save(event.shiftKey), o: app.open, n: app.create
+			s: () => app.save(event.shiftKey), o: app.open
 		};
 		if (!isTyping) {
 			Object.assign(commands, {
 				z: () => event.shiftKey ? app.step(app.redoList, app.undoList) : app.step(app.undoList, app.redoList),
-				y: () => app.step(app.redoList, app.undoList), c: app.copy, v: app.paste
+				y: () => app.step(app.redoList, app.undoList)
 			});
+			if (!isAnim) {
+				Object.assign(commands, { c: app.copy, v: app.paste });
+			}
 		}
 		if (commands[key]) {
 			event.preventDefault();
@@ -46,7 +56,11 @@ ACE.onKey = (event) => {
 	if (arrows[key]) {
 		const [dx, dy] = arrows[key];
 		event.preventDefault();
-		if (event.shiftKey) {
+		if (isAnim && ACE.viewAnim.part()) {
+			const step = event.shiftKey ? 8 : 1;
+			ACE.viewAnim.nudgePart(dx * step, dy * step);
+		}
+		else if (event.shiftKey && !isAnim) {
 			app.shift(dx, dy);
 		}
 		else {
@@ -57,12 +71,14 @@ ACE.onKey = (event) => {
 		}
 		return;
 	}
-	const commands = {
+	const common = { x: app.swapColor, h: () => app.flip(true), v: () => app.flip(false) };
+	const commands = Object.assign(common, isAnim ? {
+		a: ACE.viewAnim.addPart, n: ACE.viewAnim.addFrame, ' ': ACE.viewAnim.togglePlay, delete: ACE.viewAnim.deletePart
+	} : {
 		b: () => ACE.viewZoom.setTool('pen'), l: () => ACE.viewZoom.setTool('line'), r: () => ACE.viewZoom.setTool('rect'),
 		g: () => ACE.viewZoom.setTool('box'), e: () => ACE.viewZoom.setTool('ellipse'), f: () => ACE.viewZoom.setTool('fill'),
-		i: () => ACE.viewZoom.setTool('pick'), x: app.swapColor, h: () => app.flip(true), v: () => app.flip(false),
-		t: app.rotate, p: app.assignBank, a: ACE.viewMotion.addFrame, ' ': ACE.viewMotion.togglePlay, delete: app.erase
-	};
+		i: () => ACE.viewZoom.setTool('pick'), t: app.rotate, p: app.assignBank, delete: app.erase
+	});
 	if (commands[key]) {
 		event.preventDefault();
 		commands[key]();
@@ -77,14 +93,15 @@ ACE.onKey = (event) => {
 //--------------------------------------------------------------------------------------------------
 ACE.start = () => {
 	const app = ACE.app;
-	ACE.SHEETS.forEach((info, no) => {
+	ACE.PLANES.forEach((info, no) => {
 		const button = document.createElement('button');
 		button.innerHTML = '<kbd>F' + (no + 1) + '</kbd> ';
 		button.append(info.name);
-		button.onclick = () => app.setSheet(no);
+		button.onclick = () => app.selectPlane(no);
 		ACE.$('tabs').append(button);
 	});
 	const commands = {
+		'mode-dot': () => app.setMode('dot'), 'mode-anim': () => app.setMode('anim'),
 		new: app.create, open: app.open, save: () => app.save(false), 'save-as': () => app.save(true), sample: app.openSample,
 		import: app.importImage, export: app.exportImage,
 		undo: () => app.step(app.undoList, app.redoList), redo: () => app.step(app.redoList, app.undoList),
@@ -95,24 +112,30 @@ ACE.start = () => {
 	for (const id of Object.keys(commands)) {
 		ACE.$(id).onclick = () => commands[id]();
 	}
-	// ボタンにフォーカスが残ると、スペースで、もう一度押されてしまう
+	// ボタンや選ぶ欄にフォーカスが残ると、キーの操作が、そちらに取られてしまう
 	document.addEventListener('click', (event) => {
 		const button = event.target.closest('button');
 		if (button && !ACE.$('ask').contains(button)) {
 			button.blur();
 		}
 	});
-	for (const view of [ACE.viewSheet, ACE.viewZoom, ACE.viewPalette, ACE.viewMotion]) {
+	document.addEventListener('change', (event) => {
+		if (event.target.tagName === 'SELECT') {
+			event.target.blur();
+		}
+	});
+	app.project = ACE.project.create();
+	for (const view of [ACE.viewData, ACE.viewSheet, ACE.viewZoom, ACE.viewPalette, ACE.viewAnim]) {
+		view.init();
 		app.views.push(view);
 	}
-	app.project = ACE.project.create();
-	app.load(app.project, null, '名前なし.ace');
-	for (const view of app.views) {
-		view.init();
+	if (!app.resume()) {
+		app.load(app.project, null, '名前なし.ace');
 	}
 	document.addEventListener('keydown', ACE.onKey);
 	window.addEventListener('beforeunload', (event) => {
-		if (!ACE.host.native && document.title.startsWith('●')) {
+		app.store();
+		if (!ACE.host.native && app.isDirty) {
 			event.preventDefault();
 		}
 	});

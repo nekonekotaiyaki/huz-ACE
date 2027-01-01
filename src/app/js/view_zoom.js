@@ -104,8 +104,12 @@ ACE.viewZoom = {
 		}
 		const unit = sheet.info.unit;
 		const cell = { x: Math.floor(px / unit) * unit, y: Math.floor(py / unit) * unit, w: unit, h: unit };
+		const use = ACE.app.palette().uses[bank];
 		if (ACE.project.isEmpty(sheet, cell)) {
 			ACE.project.setBank(sheet, cell, bank);
+			if ((use !== '') && (use !== sheet.info.id)) {
+				ACE.app.message('パレット ' + bank + ' は、' + ACE.USES[use] + ' 用に取ってあります');
+			}
 		}
 		else {
 			ACE.app.message('このマスは、パレット ' + ACE.project.bankAt(sheet, px, py) + ' です。パレット ' + bank + ' に変えるなら、P を押します');
@@ -214,6 +218,10 @@ ACE.viewZoom = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	refresh() {
+		ACE.$('work').hidden = (ACE.app.mode !== 'dot');
+		if (ACE.app.mode !== 'dot') {
+			return;
+		}
 		const sheet = ACE.app.sheet();
 		const area = ACE.app.cursor();
 		const canvas = ACE.$('zoom');
@@ -232,13 +240,7 @@ ACE.viewZoom = {
 				g.fillRect(x * s, y * s, s, s);
 			}
 		}
-		const ghost = ACE.viewMotion.ghost();
-		if (ghost !== null) {
-			g.globalAlpha = 0.35;
-			g.drawImage(ACE.image.toCanvas(sheet, ghost.area), ghost.dx * s, ghost.dy * s, ghost.area.w * s, ghost.area.h * s);
-			g.globalAlpha = 1;
-		}
-		g.drawImage(ACE.image.toCanvas(sheet, area), 0, 0, canvas.width, canvas.height);
+		g.drawImage(ACE.image.toCanvas(sheet, ACE.app.palette().colors, area), 0, 0, canvas.width, canvas.height);
 
 		// 目盛り。8ドットごとに、濃くする
 		if (ACE.viewSheet.showsGrid) {
