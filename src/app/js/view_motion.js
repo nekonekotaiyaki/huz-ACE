@@ -1,20 +1,24 @@
 //--------------------------------------------------------------------------------------------------
 // File		: view_motion.js
-// Desc		: 右の、動き。シートの範囲を並べて、1枚ずつ、出す長さと位置を決めて、再生する
+// Desc		: アニメーションのモード。キャラジェネの枠の中を、部品として置いて重ね、1コマにする。コマを並べて、動きにする
+//			: 座標は、十字の位置（基準の点）から数える。足元を基準の点に合わせておくと、大きさの違うコマでも、ずれない
 //--------------------------------------------------------------------------------------------------
 'use strict';
 
-ACE.MOTION_SCALE = 2;
+ACE.STAGE_W = 512;
+ACE.STAGE_H = 480;
 ACE.VSYNC_RATE = 60;
-ACE.DEFAULT_TIME = 8;
 
-ACE.viewMotion = {
+ACE.viewAnim = {
 	motionNo: 0,
-	frameNo: -1,							// 選んでいるコマ。なければ -1
+	frameNo: 0,
+	partNo: -1,								// 選んでいる部品。なければ -1
+	zoom: 4,
 	isPlaying: false,
 	playNo: 0,								// 再生しているコマ
 	playTime: 0,							// そのコマを出してからの時間（1/60 秒）
 	lastClock: 0,
+	drag: null,								// 部品を動かしている途中なら、{ x, y, dx, dy }
 
 	//--------------------------------------------------------------------------------------------------
 	// init
@@ -23,42 +27,74 @@ ACE.viewMotion = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	init() {
-		const view = ACE.viewMotion;
+		const view = ACE.viewAnim;
 		ACE.$('motion').onchange = () => {
+			view.reset();
 			view.motionNo = ACE.$('motion').selectedIndex;
-			view.frameNo = -1;
-			view.playNo = 0;
 			ACE.app.refresh();
 		};
 		ACE.$('motion-name').onchange = () => ACE.app.edit(() => {
 			view.motion().name = ACE.$('motion-name').value || '名前なし';
 		});
-		ACE.$('motion-add').onclick = () => ACE.app.edit((sheet) => {
-			sheet.motions.push({ name: '動き' + (sheet.motions.length + 1), frames: [] });
-			view.motionNo = sheet.motions.length - 1;
-			view.frameNo = -1;
+		ACE.$('motion-add').onclick = () => ACE.app.edit(() => {
+			const motions = ACE.app.anim().motions;
+			motions.push(ACE.project.createMotion('動き' + (motions.length + 1)));
+			view.reset();
+			view.motionNo = motions.length - 1;
 		});
-		ACE.$('motion-delete').onclick = () => ACE.app.edit((sheet) => {
-			sheet.motions.splice(view.motionNo, 1);
-			if (sheet.motions.length === 0) {
-				sheet.motions.push({ name: '動き1', frames: [] });
+		ACE.$('motion-delete').onclick = () => ACE.app.edit(() => {
+			const motions = ACE.app.anim().motions;
+			motions.splice(view.motionNo, 1);
+			if (motions.length === 0) {
+				motions.push(ACE.project.createMotion('動き1'));
 			}
-			view.clamp();
+			view.reset();
 		});
 		ACE.$('frame-add').onclick = view.addFrame;
-		ACE.$('frame-delete').onclick = () => view.editFrame((frames) => {
-			frames.splice(view.frameNo, 1);
-			view.clamp();
+		ACE.$('frame-delete').onclick = () => ACE.app.edit(() => {
+			const frames = view.motion().frames;
+			if (frames.length > 1) {
+				frames.splice(view.frameNo, 1);
+			}
+			else {
+				frames[0].parts = [];
+			}
+			view.frameNo = Math.min(view.frameNo, frames.length - 1);
+			view.partNo = -1;
 		});
 		ACE.$('frame-prev').onclick = () => view.moveFrame(-1);
 		ACE.$('frame-next').onclick = () => view.moveFrame(1);
-		for (const [id, key, low, high] of [['frame-time', 'time', 1, 999], ['frame-dx', 'dx', -256, 256], ['frame-dy', 'dy', -256, 256]]) {
-			ACE.$(id).onchange = () => view.editFrame((frames) => {
-				frames[view.frameNo][key] = Math.max(low, Math.min(high, Math.trunc(Number(ACE.$(id).value)) || 0));
+		ACE.$('frame-time').onchange = () => ACE.app.edit(() => {
+			view.frame().time = Math.max(1, Math.min(999, Math.trunc(Number(ACE.$('frame-time').value)) || 1));
+		});
+
+		ACE.$('part-add').onclick = view.addPart;
+		ACE.$('part-delete').onclick = view.deletePart;
+		ACE.$('part-front').onclick = () => view.orderPart(1);
+		ACE.$('part-back').onclick = () => view.orderPart(-1);
+		ACE.$('part-flip-x').onclick = () => view.flipPart(true);
+		ACE.$('part-flip-y').onclick = () => view.flipPart(false);
+		for (const key of ['dx', 'dy']) {
+			ACE.$('part-' + key).onchange = () => view.editPart((part) => {
+				part[key] = Math.max(-512, Math.min(512, Math.trunc(Number(ACE.$('part-' + key).value)) || 0));
 			});
 		}
+		ACE.$('part-bank').append(new Option('描いたまま', -1), ...Array.from({ length: 16 }, (v, i) => new Option(i, i)));
+		ACE.$('part-bank').onchange = () => view.editPart((part) => {
+			part.bank = Number(ACE.$('part-bank').value);
+		});
 		ACE.$('play').onclick = view.togglePlay;
 		ACE.$('onion').onchange = () => ACE.app.refresh();
+		ACE.$('stage-zoom').onchange = () => {
+			view.zoom = Number(ACE.$('stage-zoom').value);
+			ACE.app.refresh();
+		};
+
+		const stage = ACE.$('stage');
+		stage.onpointerdown = (event) => view.onDown(event);
+		stage.onpointermove = (event) => view.onMove(event);
+		stage.onpointerup = () => view.onUp();
+		stage.onpointercancel = () => view.onUp();
 		requestAnimationFrame(view.tick);
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -68,106 +104,280 @@ ACE.viewMotion = {
 	// Return	: 動き
 	//--------------------------------------------------------------------------------------------------
 	motion() {
-		return ACE.app.sheet().motions[ACE.viewMotion.motionNo];
+		return ACE.app.anim().motions[ACE.viewAnim.motionNo];
+	},
+	//--------------------------------------------------------------------------------------------------
+	// frame
+	// Desc		: 選んでいるコマ
+	// Param	: なし
+	// Return	: コマ
+	//--------------------------------------------------------------------------------------------------
+	frame() {
+		return ACE.viewAnim.motion().frames[ACE.viewAnim.frameNo];
+	},
+	//--------------------------------------------------------------------------------------------------
+	// part
+	// Desc		: 選んでいる部品
+	// Param	: なし
+	// Return	: 部品。なければ undefined
+	//--------------------------------------------------------------------------------------------------
+	part() {
+		return ACE.viewAnim.frame().parts[ACE.viewAnim.partNo];
 	},
 	//--------------------------------------------------------------------------------------------------
 	// reset
-	// Desc		: 選び直す。面やファイルが変わったとき
+	// Desc		: 選び直す。アニメーションやファイルが変わったとき
 	// Param	: なし
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	reset() {
-		ACE.viewMotion.motionNo = 0;
-		ACE.viewMotion.frameNo = -1;
-		ACE.viewMotion.playNo = 0;
-		ACE.viewMotion.playTime = 0;
+		ACE.viewAnim.stop();
+		ACE.viewAnim.motionNo = 0;
+		ACE.viewAnim.frameNo = 0;
+		ACE.viewAnim.partNo = -1;
 	},
 	//--------------------------------------------------------------------------------------------------
-	// clamp
-	// Desc		: 選んでいるものが、なくなっていたら、近いものにする
+	// stop
+	// Desc		: 再生を止める
 	// Param	: なし
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
-	clamp() {
-		const view = ACE.viewMotion;
-		view.motionNo = Math.min(view.motionNo, ACE.app.sheet().motions.length - 1);
-		view.frameNo = Math.min(view.frameNo, view.motion().frames.length - 1);
+	stop() {
+		ACE.viewAnim.isPlaying = false;
+		ACE.viewAnim.playNo = 0;
+		ACE.viewAnim.playTime = 0;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// getSelect
+	// Desc		: 取り消しのために、選んでいるものを控える
+	// Param	: なし
+	// Return	: 控え
+	//--------------------------------------------------------------------------------------------------
+	getSelect() {
+		return [ACE.viewAnim.motionNo, ACE.viewAnim.frameNo, ACE.viewAnim.partNo];
+	},
+	//--------------------------------------------------------------------------------------------------
+	// setSelect
+	// Desc		: getSelect の控えに戻す
+	// Param	: 控え
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	setSelect(select) {
+		ACE.viewAnim.stop();
+		[ACE.viewAnim.motionNo, ACE.viewAnim.frameNo, ACE.viewAnim.partNo] = select;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// colorsOf
+	// Desc		: キャラジェネに使う色の並び。16色の面なら、選んでいるパレット。ほかの面は、そのキャラジェネと組のパレット
+	// Param	: キャラジェネ
+	// Return	: 色の並び
+	//--------------------------------------------------------------------------------------------------
+	colorsOf(sheet) {
+		const own = ACE.project.find(ACE.app.project.palettes, sheet.palette);
+		return ((ACE.app.mode === 'anim') && (sheet.info.colors !== 16) && own) ? own.colors : ACE.app.palette().colors;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// addFrame
-	// Desc		: 今の枠の中を、コマにして足す。選んでいるコマの後ろに入る
+	// Desc		: コマを足す。今のコマを写して、すぐ後ろに入れる
 	// Param	: なし
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	addFrame() {
-		const view = ACE.viewMotion;
-		ACE.app.edit((sheet, area) => {
-			const frames = view.motion().frames;
-			const near = frames[view.frameNo] || frames[frames.length - 1] || { time: ACE.DEFAULT_TIME, dx: 0, dy: 0 };
-			const at = (view.frameNo < 0) ? frames.length : (view.frameNo + 1);
-			frames.splice(at, 0, { x: area.x, y: area.y, w: area.w, h: area.h, time: near.time, dx: near.dx, dy: near.dy });
-			view.frameNo = at;
+		ACE.app.edit(() => {
+			const view = ACE.viewAnim;
+			view.motion().frames.splice(view.frameNo + 1, 0, structuredClone(view.frame()));
+			view.frameNo++;
 		});
 	},
 	//--------------------------------------------------------------------------------------------------
-	// editFrame
-	// Desc		: 選んでいるコマを変える
-	// Param	: 変える関数（コマの配列）
-	// Return	: なし
-	//--------------------------------------------------------------------------------------------------
-	editFrame(change) {
-		if (ACE.viewMotion.frameNo >= 0) {
-			ACE.app.edit(() => change(ACE.viewMotion.motion().frames));
-		}
-	},
-	//--------------------------------------------------------------------------------------------------
 	// moveFrame
-	// Desc		: 選んでいるコマの順番を変える
+	// Desc		: コマの順番を変える
 	// Param	: -1=前へ、1=後ろへ
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	moveFrame(step) {
-		const view = ACE.viewMotion;
+		const view = ACE.viewAnim;
 		const to = view.frameNo + step;
-		if ((view.frameNo < 0) || (to < 0) || (to >= view.motion().frames.length)) {
-			return;
+		if ((to >= 0) && (to < view.motion().frames.length)) {
+			ACE.app.edit(() => {
+				const frames = view.motion().frames;
+				frames.splice(to, 0, frames.splice(view.frameNo, 1)[0]);
+				view.frameNo = to;
+			});
 		}
-		view.editFrame((frames) => {
-			frames.splice(to, 0, frames.splice(view.frameNo, 1)[0]);
-			view.frameNo = to;
-		});
 	},
 	//--------------------------------------------------------------------------------------------------
-	// select
-	// Desc		: コマを選ぶ。枠も、そこへ動く
+	// selectFrame
+	// Desc		: コマを選ぶ
 	// Param	: 番号
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
-	select(no) {
-		const frame = ACE.viewMotion.motion().frames[no];
-		ACE.viewMotion.frameNo = no;
-		ACE.app.setCursor(frame.x, frame.y, frame.w, frame.h);
-		ACE.viewSheet.scrollToCursor();
+	selectFrame(no) {
+		const view = ACE.viewAnim;
+		view.stop();
+		view.frameNo = no;
+		view.partNo = Math.min(view.partNo, view.frame().parts.length - 1);
+		ACE.app.refresh();
 	},
 	//--------------------------------------------------------------------------------------------------
-	// ghost
-	// Desc		: 拡大した絵に透かして出す、1つ前のコマ
+	// addPart
+	// Desc		: シートの枠の中を、部品として、一番手前に置く。下の真ん中が、基準の点に来る
 	// Param	: なし
-	// Return	: { area, dx, dy }。出さないなら null
+	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
-	ghost() {
-		const view = ACE.viewMotion;
-		const frames = view.motion().frames;
-		if (!ACE.$('onion').checked || (view.frameNo < 0) || (frames.length < 2)) {
-			return null;
+	addPart() {
+		ACE.app.edit((sheet, area) => {
+			const view = ACE.viewAnim;
+			view.stop();
+			view.partNo = view.frame().parts.push({
+				chargen: sheet.name, x: area.x, y: area.y, w: area.w, h: area.h,
+				dx: -area.w / 2, dy: -area.h, flipX: false, flipY: false, bank: -1
+			}) - 1;
+		});
+	},
+	//--------------------------------------------------------------------------------------------------
+	// editPart
+	// Desc		: 選んでいる部品を変える
+	// Param	: 変える関数（部品）
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	editPart(change) {
+		if (ACE.viewAnim.part()) {
+			ACE.app.edit(() => change(ACE.viewAnim.part()));
 		}
-		const now = frames[view.frameNo];
-		const area = ACE.app.cursor();
-		if ((now.x !== area.x) || (now.y !== area.y)) {
-			return null;							// 枠が、ほかのところへ動いている
+	},
+	//--------------------------------------------------------------------------------------------------
+	// deletePart
+	// Desc		: 選んでいる部品を消す
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	deletePart() {
+		const view = ACE.viewAnim;
+		view.editPart(() => {
+			view.frame().parts.splice(view.partNo, 1);
+			view.partNo = Math.min(view.partNo, view.frame().parts.length - 1);
+		});
+	},
+	//--------------------------------------------------------------------------------------------------
+	// orderPart
+	// Desc		: 選んでいる部品を、手前か奥へ、1つ動かす
+	// Param	: 1=手前へ、-1=奥へ
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	orderPart(step) {
+		const view = ACE.viewAnim;
+		const to = view.partNo + step;
+		if (view.part() && (to >= 0) && (to < view.frame().parts.length)) {
+			view.editPart(() => {
+				const parts = view.frame().parts;
+				parts.splice(to, 0, parts.splice(view.partNo, 1)[0]);
+				view.partNo = to;
+			});
 		}
-		const before = frames[(view.frameNo + frames.length - 1) % frames.length];
-		return { area: before, dx: before.dx - now.dx, dy: before.dy - now.dy };
+	},
+	//--------------------------------------------------------------------------------------------------
+	// flipPart
+	// Desc		: 選んでいる部品を反転する
+	// Param	: 左右なら true
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	flipPart(isX) {
+		ACE.viewAnim.editPart((part) => {
+			if (isX) {
+				part.flipX = !part.flipX;
+			}
+			else {
+				part.flipY = !part.flipY;
+			}
+		});
+	},
+	//--------------------------------------------------------------------------------------------------
+	// nudgePart
+	// Desc		: 選んでいる部品を、少し動かす
+	// Param	: X
+	//			: Y
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	nudgePart(dx, dy) {
+		ACE.viewAnim.editPart((part) => {
+			part.dx += dx;
+			part.dy += dy;
+		});
+	},
+	//--------------------------------------------------------------------------------------------------
+	// origin
+	// Desc		: 基準の点の、画面の中の位置
+	// Param	: なし
+	// Return	: [X, Y]
+	//--------------------------------------------------------------------------------------------------
+	origin() {
+		return [ACE.STAGE_W / 2, Math.round(ACE.STAGE_H * 0.75)];
+	},
+	//--------------------------------------------------------------------------------------------------
+	// onDown
+	// Desc		: 部品をつかむ。透明なところは、後ろの部品に抜ける
+	// Param	: イベント
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	onDown(event) {
+		const view = ACE.viewAnim;
+		const box = ACE.$('stage').getBoundingClientRect();
+		const [ox, oy] = view.origin();
+		const x = Math.floor((event.clientX - box.left - ox) / view.zoom);
+		const y = Math.floor((event.clientY - box.top - oy) / view.zoom);
+		if ((event.button !== 0) || (ACE.app.before !== null)) {
+			return;
+		}
+		view.stop();
+		const parts = view.frame().parts;
+		view.partNo = -1;
+		for (let no = parts.length - 1; (no >= 0) && (view.partNo < 0); no--) {
+			const part = parts[no];
+			const sheet = ACE.project.find(ACE.app.project.chargens, part.chargen);
+			const px = part.flipX ? (part.w - 1 - (x - part.dx)) : (x - part.dx);
+			const py = part.flipY ? (part.h - 1 - (y - part.dy)) : (y - part.dy);
+			if (sheet && (px >= 0) && (py >= 0) && (px < part.w) && (py < part.h) && (sheet.dots[(part.y + py) * sheet.info.w + part.x + px] !== 0)) {
+				view.partNo = no;
+			}
+		}
+		if (view.partNo >= 0) {
+			ACE.$('stage').setPointerCapture(event.pointerId);
+			view.drag = { x: event.clientX, y: event.clientY, dx: view.part().dx, dy: view.part().dy };
+		}
+		ACE.app.refresh();
+	},
+	//--------------------------------------------------------------------------------------------------
+	// onMove
+	// Desc		: つかんだ部品を動かす
+	// Param	: イベント
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	onMove(event) {
+		const view = ACE.viewAnim;
+		if (view.drag === null) {
+			return;
+		}
+		const dx = view.drag.dx + Math.round((event.clientX - view.drag.x) / view.zoom);
+		const dy = view.drag.dy + Math.round((event.clientY - view.drag.y) / view.zoom);
+		if ((dx !== view.part().dx) || (dy !== view.part().dy)) {
+			ACE.app.begin();						// 動いたときだけ、取り消しの1回分にする
+			view.part().dx = dx;
+			view.part().dy = dy;
+			view.refresh();
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// onUp
+	// Desc		: 部品を離す
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	onUp() {
+		if (ACE.viewAnim.drag !== null) {
+			ACE.viewAnim.drag = null;
+			ACE.app.end();
+		}
 	},
 	//--------------------------------------------------------------------------------------------------
 	// togglePlay
@@ -176,10 +386,10 @@ ACE.viewMotion = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	togglePlay() {
-		const view = ACE.viewMotion;
-		view.isPlaying = !view.isPlaying;
-		view.playNo = 0;
-		view.playTime = 0;
+		const view = ACE.viewAnim;
+		const isPlaying = !view.isPlaying;
+		view.stop();
+		view.isPlaying = isPlaying;
 		view.refresh();
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -189,55 +399,99 @@ ACE.viewMotion = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	tick(clock) {
-		const view = ACE.viewMotion;
+		const view = ACE.viewAnim;
 		requestAnimationFrame(view.tick);
 		const passed = Math.min(0.25, (clock - view.lastClock) / 1000) * ACE.VSYNC_RATE;
 		view.lastClock = clock;
-		const frames = view.motion().frames;
-		if (!view.isPlaying || (frames.length === 0)) {
+		if (!view.isPlaying || (ACE.app.mode !== 'anim')) {
 			return;
 		}
-		view.playNo %= frames.length;
+		const frames = view.motion().frames;
 		view.playTime += passed;
 		while (view.playTime >= frames[view.playNo].time) {
 			view.playTime -= frames[view.playNo].time;
 			view.playNo = (view.playNo + 1) % frames.length;
 		}
-		view.drawScreen();
+		view.drawStage();
 	},
 	//--------------------------------------------------------------------------------------------------
-	// drawScreen
-	// Desc		: 再生の画面を描く。十字の位置が、基準の点。コマの左上が、そこから (dx, dy) だけずれる
+	// drawFrame
+	// Desc		: 1コマを描く。部品は、並びの最初が一番奥
+	// Param	: 描く先
+	//			: コマ
+	//			: 基準の点の X
+	//			: 基準の点の Y
+	//			: 倍率
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	drawFrame(g, frame, ox, oy, scale) {
+		g.imageSmoothingEnabled = false;
+		for (const part of frame.parts) {
+			const sheet = ACE.project.find(ACE.app.project.chargens, part.chargen);
+			if (!sheet || (part.y + part.h > sheet.info.h)) {
+				continue;
+			}
+			const canvas = ACE.image.toCanvas(sheet, ACE.viewAnim.colorsOf(sheet), part, part.bank);
+			g.save();
+			g.translate(ox + (part.dx + (part.flipX ? part.w : 0)) * scale, oy + (part.dy + (part.flipY ? part.h : 0)) * scale);
+			g.scale(part.flipX ? -scale : scale, part.flipY ? -scale : scale);
+			g.drawImage(canvas, 0, 0);
+			g.restore();
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// drawStage
+	// Desc		: 組み立ての画面を描く
 	// Param	: なし
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
-	drawScreen() {
-		const view = ACE.viewMotion;
-		const canvas = ACE.$('screen');
-		const g = canvas.getContext('2d');
-		const s = ACE.MOTION_SCALE;
+	drawStage() {
+		const view = ACE.viewAnim;
+		const g = ACE.$('stage').getContext('2d');
 		const frames = view.motion().frames;
-		const frame = frames[view.isPlaying ? (view.playNo % Math.max(1, frames.length)) : view.frameNo];
-		g.imageSmoothingEnabled = false;
+		const s = view.zoom;
+		const [ox, oy] = view.origin();
 		g.fillStyle = '#4d5878';
-		g.fillRect(0, 0, canvas.width, canvas.height);
-		if (frames.length === 0) {
+		g.fillRect(0, 0, ACE.STAGE_W, ACE.STAGE_H);
+		g.fillStyle = 'rgba(0,0,0,0.3)';
+		g.fillRect(0, oy, ACE.STAGE_W, 1);
+		if (view.isPlaying) {
+			view.drawFrame(g, frames[view.playNo], ox, oy, s);
 			return;
 		}
-		// 全部のコマが、真ん中に収まるように置く
-		const left = Math.min(...frames.map((f) => f.dx));
-		const top = Math.min(...frames.map((f) => f.dy));
-		const right = Math.max(...frames.map((f) => f.dx + f.w));
-		const bottom = Math.max(...frames.map((f) => f.dy + f.h));
-		const ox = Math.round((canvas.width / s - (right - left)) / 2) - left;
-		const oy = Math.round((canvas.height / s - (bottom - top)) / 2) - top;
-		g.fillStyle = 'rgba(0,0,0,0.35)';
-		g.fillRect(0, (oy + bottom) * s, canvas.width, 1);
-		g.fillRect(ox * s - 4, oy * s, 9, 1);
-		g.fillRect(ox * s, oy * s - 4, 1, 9);
-		if (frame) {
-			g.drawImage(ACE.image.toCanvas(ACE.app.sheet(), frame), (ox + frame.dx) * s, (oy + frame.dy) * s, frame.w * s, frame.h * s);
+		g.fillRect(ox, 0, 1, ACE.STAGE_H);
+		if (ACE.$('onion').checked && (frames.length > 1)) {
+			g.globalAlpha = 0.3;
+			view.drawFrame(g, frames[(view.frameNo + frames.length - 1) % frames.length], ox, oy, s);
+			g.globalAlpha = 1;
 		}
+		view.drawFrame(g, view.frame(), ox, oy, s);
+		const part = view.part();
+		if (part) {
+			g.strokeStyle = '#ffd35a';
+			g.strokeRect(ox + part.dx * s - 0.5, oy + part.dy * s - 0.5, part.w * s + 1, part.h * s + 1);
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// makeThumbnail
+	// Desc		: コマの小さな絵を作る。中身が収まる大きさに縮める
+	// Param	: コマ
+	//			: 大きさ（ドット）
+	// Return	: キャンバス
+	//--------------------------------------------------------------------------------------------------
+	makeThumbnail(frame, size) {
+		const canvas = document.createElement('canvas');
+		canvas.width = size;
+		canvas.height = size;
+		if (frame.parts.length > 0) {
+			const left = Math.min(...frame.parts.map((p) => p.dx));
+			const top = Math.min(...frame.parts.map((p) => p.dy));
+			const w = Math.max(...frame.parts.map((p) => p.dx + p.w)) - left;
+			const h = Math.max(...frame.parts.map((p) => p.dy + p.h)) - top;
+			const scale = size / Math.max(w, h);
+			ACE.viewAnim.drawFrame(canvas.getContext('2d'), frame, (size - w * scale) / 2 - left * scale, (size - h * scale) / 2 - top * scale, scale);
+		}
+		return canvas;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// refresh
@@ -246,35 +500,50 @@ ACE.viewMotion = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	refresh() {
-		const view = ACE.viewMotion;
-		const sheet = ACE.app.sheet();
+		const view = ACE.viewAnim;
+		ACE.$('stage-box').hidden = (ACE.app.mode !== 'anim');
+		if (ACE.app.mode !== 'anim') {
+			return;
+		}
 		const motion = view.motion();
-		ACE.$('motion').replaceChildren(...sheet.motions.map((m, no) => new Option(m.name, no, false, no === view.motionNo)));
+		ACE.$('motion').replaceChildren(...ACE.app.anim().motions.map((m, no) => new Option(m.name, no, false, no === view.motionNo)));
 		ACE.$('motion-name').value = motion.name;
 		ACE.$('frames').replaceChildren(...motion.frames.map((frame, no) => {
 			const button = document.createElement('button');
-			const canvas = ACE.image.toCanvas(sheet, frame);
-			const size = 44 / Math.max(frame.w, frame.h);
-			canvas.style.width = (frame.w * size) + 'px';
-			canvas.style.height = (frame.h * size) + 'px';
 			const label = document.createElement('span');
 			label.textContent = frame.time;
-			button.append(canvas, label);
+			button.append(view.makeThumbnail(frame, 40), label);
 			button.className = 'frame' + ((no === view.frameNo) ? ' on' : '');
-			button.onclick = () => view.select(no);
+			button.onclick = () => view.selectFrame(no);
 			return button;
 		}));
-		const frame = motion.frames[view.frameNo];
-		for (const [id, key] of [['frame-time', 'time'], ['frame-dx', 'dx'], ['frame-dy', 'dy']]) {
-			ACE.$(id).disabled = !frame;
-			ACE.$(id).value = frame ? frame[key] : '';
-		}
-		for (const id of ['frame-delete', 'frame-prev', 'frame-next']) {
-			ACE.$(id).disabled = !frame;
-		}
+		ACE.$('frame-time').value = view.frame().time;
 		const total = motion.frames.reduce((sum, f) => sum + f.time, 0);
 		ACE.$('motion-info').textContent = motion.frames.length + ' コマ　' + (total / ACE.VSYNC_RATE).toFixed(2) + ' 秒';
 		ACE.$('play').textContent = view.isPlaying ? '■ 止める' : '▶ 再生';
-		view.drawScreen();
+
+		// 部品の一覧は、上が手前
+		ACE.$('parts').replaceChildren(...view.frame().parts.map((part, no) => {
+			const button = document.createElement('button');
+			const isLost = !ACE.project.find(ACE.app.project.chargens, part.chargen);
+			button.append(view.makeThumbnail({ parts: [part] }, 20), isLost ? ('（' + part.chargen + ' がない）') : (part.chargen + '　' + part.w + '×' + part.h));
+			button.className = (no === view.partNo) ? 'on' : '';
+			button.onclick = () => {
+				view.stop();
+				view.partNo = no;
+				ACE.app.refresh();
+			};
+			return button;
+		}).reverse());
+		const part = view.part();
+		for (const id of ['part-delete', 'part-front', 'part-back', 'part-flip-x', 'part-flip-y', 'part-dx', 'part-dy', 'part-bank']) {
+			ACE.$(id).disabled = !part;
+		}
+		ACE.$('part-dx').value = part ? part.dx : '';
+		ACE.$('part-dy').value = part ? part.dy : '';
+		ACE.$('part-bank').value = part ? part.bank : -1;
+		ACE.$('part-flip-x').classList.toggle('on', !!part && part.flipX);
+		ACE.$('part-flip-y').classList.toggle('on', !!part && part.flipY);
+		view.drawStage();
 	}
 };

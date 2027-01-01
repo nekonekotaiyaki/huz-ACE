@@ -9,11 +9,12 @@
 <body>
 <header>
 	<h1>ACE</h1>
+	<nav><button id="mode-dot"><kbd>F5</kbd> ドット</button><button id="mode-anim"><kbd>F6</kbd> アニメーション</button></nav>
 	<nav id="tabs"></nav>
 	<span class="gap"></span>
 	<button id="new">新規</button>
 	<button id="open">開く</button>
-	<button id="save">保存</button>
+	<button id="save" title="全部をまとめて保存する">保存</button>
 	<button id="save-as">別名で</button>
 	<button id="import">画像を取り込む</button>
 	<button id="export">PNG に書き出す</button>
@@ -33,11 +34,18 @@
 	</section>
 
 	<section id="center">
-		<div class="bar">
+		<div class="bar" id="edit-tools">
 			<button id="undo" title="Ctrl+Z">取り消す</button><button id="redo" title="Ctrl+Y">やり直す</button>
+			<span id="dot-tools">
 			<button id="copy" title="Ctrl+C">写す</button><button id="paste" title="Ctrl+V">貼る</button><button id="erase" title="Delete">消す</button>
 			<button id="flip-x" title="H">左右反転</button><button id="flip-y" title="V">上下反転</button><button id="rotate" title="T">回す</button>
 			<button id="left" title="Shift+←">←</button><button id="right" title="Shift+→">→</button><button id="up" title="Shift+↑">↑</button><button id="down" title="Shift+↓">↓</button>
+			</span>
+			<span id="anim-tools">
+			<button id="play">▶ 再生</button><span class="info" id="motion-info"></span>
+			<label><input type="checkbox" id="onion" checked>前のコマを透かす</label>
+			<label>倍率 <select id="stage-zoom"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>6</option></select></label>
+			</span>
 		</div>
 		<div id="work">
 			<div id="tools">
@@ -49,31 +57,38 @@
 				<button data-tool="fill" title="F">塗り<kbd>F</kbd></button>
 				<button data-tool="pick" title="I">スポイト<kbd>I</kbd></button>
 			</div>
-			<div id="zoom-box"><canvas id="zoom"></canvas></div>
+			<div>
+				<div id="zoom-box"><canvas id="zoom"></canvas></div>
+				<div class="info"><span id="zoom-info"></span><span class="gap"></span><label><input type="checkbox" id="right-erase">右クリックで消す（外すと、色を吸う）</label></div>
+			</div>
 		</div>
-		<div class="info"><span id="zoom-info"></span><span class="gap"></span><label><input type="checkbox" id="right-erase">右クリックで消す（外すと、色を吸う）</label></div>
+		<div id="stage-box" hidden>
+			<canvas id="stage" width="512" height="480"></canvas>
+			<div id="frame-box">
+				<div class="bar"><b>動き</b><select id="motion" aria-label="動き"></select><button id="motion-add">足す</button><button id="motion-delete">消す</button></div>
+				<div class="bar"><input type="text" id="motion-name" aria-label="動きの名前"></div>
+				<div id="frames"></div>
+			</div>
+			<div class="bar" id="frame-tools"><button id="frame-add" title="N">今のコマを写して足す<kbd>N</kbd></button><label>長さ <input type="number" id="frame-time" min="1" max="999"></label><button id="frame-prev">前へ</button><button id="frame-next">後ろへ</button><button id="frame-delete">コマを消す</button></div>
+		</div>
 	</section>
 
-	<section id="motion-box">
-		<div class="bar"><b>動き</b><select id="motion" aria-label="動き"></select><button id="motion-add">足す</button><button id="motion-delete">消す</button></div>
-		<canvas id="screen" width="260" height="190"></canvas>
-		<div class="bar"><button id="play">▶ 再生</button><span class="info" id="motion-info"></span><label><input type="checkbox" id="onion" checked>前のコマを透かす</label></div>
-		<div class="bar"><label>名前 <input type="text" id="motion-name"></label></div>
-		<div class="bar"><button id="frame-add" title="A">枠の中をコマに足す<kbd>A</kbd></button></div>
-		<div id="frames"></div>
-		<div class="bar">
-			<label>長さ <input type="number" id="frame-time" min="1" max="999"></label>
-			<label>X <input type="number" id="frame-dx"></label>
-			<label>Y <input type="number" id="frame-dy"></label>
+	<section id="side">
+		<div id="data-cg"></div>
+		<div id="data-pal"></div>
+		<div id="data-anm"></div>
+		<div id="part-box">
+			<div class="bar"><b>部品</b><button id="part-add" title="A">枠の中を置く<kbd>A</kbd></button></div>
+			<div id="parts"></div>
+			<div class="bar tight"><button id="part-front">手前へ</button><button id="part-back">奥へ</button><button id="part-flip-x" title="左右反転（H）">左右</button><button id="part-flip-y" title="上下反転（V）">上下</button><button id="part-delete" title="Delete">消す</button></div>
+			<div class="bar tight"><label>X <input type="number" id="part-dx"></label><label>Y <input type="number" id="part-dy"></label><select id="part-bank" aria-label="部品のパレット"></select></div>
 		</div>
-		<div class="bar"><button id="frame-prev">前へ</button><button id="frame-next">後ろへ</button><button id="frame-delete">コマを消す</button></div>
-		<div class="info">長さは 1/60 秒単位。X と Y は位置のずれ</div>
 	</section>
 </main>
 
 <footer>
 	<section>
-		<div class="bar"><b>パレット</b><span class="info">左で選ぶ、右で控え</span></div>
+		<div class="bar"><b>パレット</b><span class="info">左で選ぶ、右で控え。右端は使い道</span></div>
 		<canvas id="palette"></canvas>
 	</section>
 	<section>
@@ -95,10 +110,10 @@
 	</section>
 	<section id="keys">
 		<div class="bar"><b>キー</b></div>
-		<p><kbd>F1</kbd>〜<kbd>F4</kbd> 面を切り替える</p>
-		<p><kbd>矢印</kbd> 枠を動かす　<kbd>Shift</kbd>+<kbd>矢印</kbd> 絵を1ドットずらす</p>
+		<p><kbd>F1</kbd>〜<kbd>F4</kbd> 面　<kbd>F5</kbd> ドット　<kbd>F6</kbd> アニメーション</p>
+		<p><kbd>矢印</kbd> 枠か部品を動かす　<kbd>Shift</kbd>+<kbd>矢印</kbd> 絵を1ドットずらす</p>
 		<p><kbd>H</kbd> 左右反転　<kbd>V</kbd> 上下反転　<kbd>T</kbd> 回す　<kbd>Delete</kbd> 消す</p>
-		<p><kbd>A</kbd> コマに足す　<kbd>スペース</kbd> 再生</p>
+		<p><kbd>A</kbd> 部品を置く　<kbd>N</kbd> コマを足す　<kbd>スペース</kbd> 再生</p>
 		<p id="message" role="status"></p>
 	</section>
 </footer>
@@ -111,6 +126,7 @@
 <script src="js/image.js"></script>
 <script src="js/host.js"></script>
 <script src="js/app.js"></script>
+<script src="js/view_data.js"></script>
 <script src="js/view_sheet.js"></script>
 <script src="js/view_zoom.js"></script>
 <script src="js/view_palette.js"></script>

@@ -100,16 +100,20 @@ ACE.image = {
 	// render
 	// Desc		: シートの四角を、画像にする。0番は透明
 	// Param	: シート
+	//			: 色の並び（パレットの colors）
 	//			: 四角
+	//			: パレットの番号。-1 なら、描いたときのまま
 	// Return	: ImageData
 	//--------------------------------------------------------------------------------------------------
-	render(sheet, area) {
+	render(sheet, colors, area, bank) {
 		const image = new ImageData(area.w, area.h);
-		const rgb = Array.from(sheet.palette, (color) => ACE.color.toRgb(color));
+		const rgb = Array.from(colors, (color) => ACE.color.toRgb(color));
+		const isForced = (bank >= 0) && (sheet.info.colors === 16);
 		for (let y = 0; y < area.h; y++) {
 			for (let x = 0; x < area.w; x++) {
-				if (sheet.dots[(area.y + y) * sheet.info.w + area.x + x] !== 0) {
-					const color = rgb[ACE.project.colorAt(sheet, area.x + x, area.y + y)];
+				const dot = sheet.dots[(area.y + y) * sheet.info.w + area.x + x];
+				if (dot !== 0) {
+					const color = rgb[isForced ? (bank * ACE.BANK + dot) : ACE.project.colorAt(sheet, area.x + x, area.y + y)];
 					const at = (y * area.w + x) * 4;
 					image.data[at] = color[0];
 					image.data[at + 1] = color[1];
@@ -123,15 +127,14 @@ ACE.image = {
 	//--------------------------------------------------------------------------------------------------
 	// toCanvas
 	// Desc		: シートの四角を、そのまま描けるキャンバスにする
-	// Param	: シート
-	//			: 四角
+	// Param	: render と同じ
 	// Return	: キャンバス
 	//--------------------------------------------------------------------------------------------------
-	toCanvas(sheet, area) {
+	toCanvas(sheet, colors, area, bank = -1) {
 		const canvas = document.createElement('canvas');
 		canvas.width = area.w;
 		canvas.height = area.h;
-		canvas.getContext('2d').putImageData(ACE.image.render(sheet, area), 0, 0);
+		canvas.getContext('2d').putImageData(ACE.image.render(sheet, colors, area, bank), 0, 0);
 		return canvas;
 	}
 };

@@ -1,65 +1,168 @@
 //--------------------------------------------------------------------------------------------------
 // File		: project.js
 // Desc		: 編集しているもの全部。画面のことは知らない
-//			: シート（キャラジェネ）は、面ごとに1枚。点は色の番号で持つ。16色の面は、8x8 のマスごとに、どのパレットを使うかも持つ
+//			: 3種類のデータは、別々に持つ。1つずつのファイルにも、まとめて1つのファイルにもできる
+//			: - キャラジェネ（.cg）: 点の並び。面ごとに、何枚でも。16色の面は、マスごとに、どのパレットを使うかも持つ
+//			: - パレット（.pal）: 256色。16色の面では、16色ずつ16本に分けて、スプライトと BG で分け合う
+//			: - アニメーション（.anm）: キャラジェネの一部を、部品として重ねて、1コマにする。絵は持たず、名前で指す
 //--------------------------------------------------------------------------------------------------
 'use strict';
 
-// 面。colors が 16 なら、点の値は 0〜15 で、マスのパレット番号と合わせて色が決まる。それより多ければ、点の値がそのまま番号
-ACE.SHEETS = [
-	{ id: 'sprite', name: 'スプライト', chip: 'HuC6270', w: 256, h: 512, colors: 16, unit: 16 },
-	{ id: 'bg', name: 'BG', chip: 'HuC6270', w: 256, h: 512, colors: 16, unit: 8 },
-	{ id: 'king', name: 'KING', chip: 'HuC6272', w: 256, h: 512, colors: 256, unit: 8 },
-	{ id: 'rainbow', name: 'RAINBOW', chip: 'HuC6271', w: 256, h: 240, colors: 128, unit: 8 }
+// 面。colors は初めの色数で、choices の中から選び直せる（HuC6270 の BG は、2つ合わせると256色になる）
+// 色数が 16 なら、点の値は 0〜15 で、マスのパレット番号と合わせて色が決まる。それより多ければ、点の値がそのまま番号
+ACE.PLANES = [
+	{ id: 'sprite', name: 'スプライト', chip: 'HuC6270', w: 256, h: 512, colors: 16, choices: [16], unit: 16 },
+	{ id: 'bg', name: 'BG', chip: 'HuC6270', w: 256, h: 512, colors: 16, choices: [16, 256], unit: 8 },
+	{ id: 'king', name: 'KING', chip: 'HuC6272', w: 256, h: 512, colors: 256, choices: [16, 256], unit: 8 },
+	{ id: 'rainbow', name: 'RAINBOW', chip: 'HuC6271', w: 256, h: 240, colors: 128, choices: [128], unit: 8 }
 ];
 ACE.CELL = 8;
 ACE.BANK = 16;							// 1本のパレットの色の数
-ACE.FORMAT = 'huz-ace';
-ACE.FORMAT_VERSION = 1;
+ACE.COLOR_MAX = 256;
+ACE.FORMAT = 'huz-ace';					// まとめたファイル。1つずつなら、後ろに -cg、-pal、-anm が付く
+ACE.FORMAT_VERSION = 2;
 
 ACE.project = {
 	//--------------------------------------------------------------------------------------------------
 	// create
 	// Desc		: 空のプロジェクトを作る
 	// Param	: なし
-	// Return	: プロジェクト
+	// Return	: { chargens, palettes, anims }
 	//--------------------------------------------------------------------------------------------------
 	create() {
-		return { sheets: ACE.SHEETS.map((info) => ACE.project.createSheet(info)) };
+		return {
+			chargens: [
+				ACE.project.createChargen('スプライト1', 'sprite', 'パレット1'),
+				ACE.project.createChargen('BG1', 'bg', 'パレット1'),
+				ACE.project.createChargen('KING1', 'king', 'KINGの色'),
+				ACE.project.createChargen('RAINBOW1', 'rainbow', 'RAINBOWの色')
+			],
+			palettes: ['パレット1', 'KINGの色', 'RAINBOWの色'].map(ACE.project.createPalette),
+			anims: [ACE.project.createAnim('アニメ1', 'パレット1')]
+		};
 	},
 	//--------------------------------------------------------------------------------------------------
-	// createSheet
-	// Desc		: 空のシートを作る。パレットは、灰色の段階と、色の見本を入れておく
-	// Param	: 面
-	// Return	: シート
+	// createChargen
+	// Desc		: 空のキャラジェネを作る
+	// Param	: 名前
+	//			: 面の id
+	//			: 一緒に使うパレットの名前
+	//			: 色数（省くと、面の初めの色数）
+	// Return	: キャラジェネ。info は、面の写しで、色数だけが違うことがある
 	//--------------------------------------------------------------------------------------------------
-	createSheet(info) {
-		const count = Math.max(info.colors, 256);
-		const palette = new Uint16Array(count);
-		for (let i = 0; i < count; i++) {
+	createChargen(name, plane, palette, colors) {
+		const base = ACE.PLANES.find((p) => p.id === plane);
+		const info = Object.assign({}, base, { colors: base.choices.includes(colors) ? colors : base.colors });
+		return {
+			name: name,
+			info: info,
+			palette: palette,
+			dots: new Uint8Array(info.w * info.h),
+			banks: new Uint8Array((info.w / ACE.CELL) * (info.h / ACE.CELL))
+		};
+	},
+	//--------------------------------------------------------------------------------------------------
+	// setColors
+	// Desc		: 色数を変える。16色から256色へは、見た目が変わらない。逆は、マスごとに、一番多く使っているパレットに寄せる
+	// Param	: キャラジェネ
+	//			: 色数
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	setColors(sheet, colors) {
+		const info = sheet.info;
+		if ((info.colors === colors) || !info.choices.includes(colors)) {
+			return;
+		}
+		for (let cy = 0; cy < info.h; cy += ACE.CELL) {
+			for (let cx = 0; cx < info.w; cx += ACE.CELL) {
+				const counts = new Array(16).fill(0);
+				const dots = [];
+				for (let i = 0; i < ACE.CELL * ACE.CELL; i++) {
+					const at = (cy + (i >> 3)) * info.w + cx + (i & 7);
+					dots.push(at);
+					counts[sheet.dots[at] >> 4] += (sheet.dots[at] !== 0) ? 1 : 0;
+				}
+				const bank = ACE.project.bankAt(sheet, cx, cy);
+				for (const at of dots) {
+					const dot = sheet.dots[at];
+					sheet.dots[at] = (colors === 16) ? (dot & 15) : ((dot === 0) ? 0 : (bank * ACE.BANK + dot));
+				}
+				sheet.banks[(cy >> 3) * (info.w >> 3) + (cx >> 3)] = (colors === 16) ? counts.indexOf(Math.max(...counts)) : 0;
+			}
+		}
+		sheet.info = Object.assign({}, info, { colors: colors });
+	},
+	//--------------------------------------------------------------------------------------------------
+	// createPalette
+	// Desc		: パレットを作る。灰色の段階と、色の見本を入れておく
+	// Param	: 名前
+	// Return	: パレット。uses は、1本ごとの使い道（''、'sprite'、'bg'）
+	//--------------------------------------------------------------------------------------------------
+	createPalette(name) {
+		const colors = new Uint16Array(ACE.COLOR_MAX);
+		for (let i = 0; i < ACE.COLOR_MAX; i++) {
 			const bank = i >> 4;
 			const step = i & 15;
 			const y = Math.round(step * 255 / 15);
-			if (bank === 0) {
-				palette[i] = ACE.color.make(y, 8, 8);
+			if (step === 0) {
+				colors[i] = ACE.color.BLACK;
+			}
+			else if (bank === 0) {
+				colors[i] = ACE.color.make(y, 8, 8);
 			}
 			else {
 				// 2本目からは、色相を少しずつ回す
 				const angle = (bank - 1) * Math.PI * 2 / 15;
 				const power = 5 * Math.sin(Math.PI * step / 15);
-				palette[i] = ACE.color.make(y, Math.round(8 + Math.cos(angle) * power), Math.round(8 + Math.sin(angle) * power));
-			}
-			if (step === 0) {
-				palette[i] = ACE.color.BLACK;
+				colors[i] = ACE.color.make(y, Math.round(8 + Math.cos(angle) * power), Math.round(8 + Math.sin(angle) * power));
 			}
 		}
-		return {
-			info: info,
-			dots: new Uint8Array(info.w * info.h),
-			banks: new Uint8Array((info.w / ACE.CELL) * (info.h / ACE.CELL)),
-			palette: palette,
-			motions: [{ name: '動き1', frames: [] }]
-		};
+		return { name: name, colors: colors, uses: new Array(16).fill('') };
+	},
+	//--------------------------------------------------------------------------------------------------
+	// createAnim
+	// Desc		: 空のアニメーションを作る
+	// Param	: 名前
+	//			: 使うパレットの名前
+	// Return	: アニメーション
+	//--------------------------------------------------------------------------------------------------
+	createAnim(name, palette) {
+		return { name: name, palette: palette, motions: [ACE.project.createMotion('動き1')] };
+	},
+	//--------------------------------------------------------------------------------------------------
+	// createMotion
+	// Desc		: 空の動きを作る。コマが1つ、入っている
+	// Param	: 名前
+	// Return	: 動き
+	//--------------------------------------------------------------------------------------------------
+	createMotion(name) {
+		return { name: name, frames: [{ time: 8, parts: [] }] };
+	},
+	//--------------------------------------------------------------------------------------------------
+	// find
+	// Desc		: 名前で探す
+	// Param	: 配列
+	//			: 名前
+	// Return	: 見つかったもの。なければ undefined
+	//--------------------------------------------------------------------------------------------------
+	find(list, name) {
+		return list.find((item) => item.name === name);
+	},
+	//--------------------------------------------------------------------------------------------------
+	// uniqueName
+	// Desc		: ほかと重ならない名前にする
+	// Param	: 配列
+	//			: 付けたい名前
+	//			: 比べないもの（名前を変える本人）
+	// Return	: 名前
+	//--------------------------------------------------------------------------------------------------
+	uniqueName(list, name, self) {
+		const base = name.trim() || '名前なし';
+		let result = base;
+		for (let no = 2; list.some((item) => (item !== self) && (item.name === result)); no++) {
+			result = base + '-' + no;
+		}
+		return result;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// bankAt
@@ -185,69 +288,178 @@ ACE.project = {
 		return data;
 	},
 	//--------------------------------------------------------------------------------------------------
+	// toData
+	// Desc		: 1つのデータを、ファイルに書ける形にする
+	// Param	: 種類（'cg'、'pal'、'anm'）
+	//			: データ
+	// Return	: 書ける形
+	//--------------------------------------------------------------------------------------------------
+	toData(kind, item) {
+		if (kind === 'cg') {
+			return {
+				name: item.name, plane: item.info.id, colors: item.info.colors, palette: item.palette, w: item.info.w, h: item.info.h,
+				dots: ACE.project.pack(item.dots), banks: ACE.project.pack(item.banks)
+			};
+		}
+		if (kind === 'pal') {
+			return { name: item.name, colors: Array.from(item.colors), uses: item.uses };
+		}
+		return { name: item.name, palette: item.palette, motions: item.motions };
+	},
+	//--------------------------------------------------------------------------------------------------
+	// fromData
+	// Desc		: ファイルの形から戻す。合わないものは、Error を投げる
+	// Param	: 種類
+	//			: 書ける形
+	// Return	: データ
+	//--------------------------------------------------------------------------------------------------
+	fromData(kind, data) {
+		const number = (value, low, high) => Math.max(low, Math.min(high, Math.trunc(Number(value)) || 0));
+		const name = String(data.name || '名前なし');
+		if (kind === 'cg') {
+			const info = ACE.PLANES.find((p) => p.id === data.plane);
+			if (!info || (data.w !== info.w) || (data.h !== info.h)) {
+				throw new Error('キャラジェネの面か大きさが合いません');
+			}
+			const chargen = ACE.project.createChargen(name, info.id, String(data.palette || ''), data.colors);
+			chargen.dots = ACE.project.unpack(data.dots, chargen.dots.length).map((dot) => dot & (chargen.info.colors - 1));
+			chargen.banks = ACE.project.unpack(data.banks, chargen.banks.length).map((bank) => bank & 15);
+			return chargen;
+		}
+		if (kind === 'pal') {
+			const palette = ACE.project.createPalette(name);
+			palette.colors.forEach((color, i) => {
+				palette.colors[i] = number(data.colors[i], 0, 0xffff);
+			});
+			palette.uses = palette.uses.map((use, i) => ['sprite', 'bg'].includes((data.uses || [])[i]) ? data.uses[i] : '');
+			return palette;
+		}
+		const anim = ACE.project.createAnim(name, String(data.palette || ''));
+		const motions = (data.motions || []).map((motion) => ({
+			name: String(motion.name),
+			frames: motion.frames.map((frame) => ({
+				time: number(frame.time, 1, 999),
+				parts: frame.parts.map((part) => {
+					const w = number(part.w, ACE.CELL, 256);
+					const h = number(part.h, ACE.CELL, 512);
+					return {
+						chargen: String(part.chargen), x: number(part.x, 0, 256 - w), y: number(part.y, 0, 512 - h), w: w, h: h,
+						dx: number(part.dx, -512, 512), dy: number(part.dy, -512, 512),
+						flipX: !!part.flipX, flipY: !!part.flipY, bank: number(part.bank, -1, 15)
+					};
+				})
+			}))
+		})).filter((motion) => motion.frames.length > 0);
+		if (motions.length > 0) {
+			anim.motions = motions;
+		}
+		return anim;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// itemToText
+	// Desc		: 1つのデータを、1つのファイルの中身にする
+	// Param	: 種類
+	//			: データ
+	// Return	: 文字列
+	//--------------------------------------------------------------------------------------------------
+	itemToText(kind, item) {
+		return JSON.stringify(Object.assign({ format: ACE.FORMAT + '-' + kind, version: ACE.FORMAT_VERSION }, ACE.project.toData(kind, item)), null, '\t');
+	},
+	//--------------------------------------------------------------------------------------------------
+	// itemFromText
+	// Desc		: itemToText を元に戻す
+	// Param	: 種類
+	//			: 文字列
+	// Return	: データ
+	//--------------------------------------------------------------------------------------------------
+	itemFromText(kind, text) {
+		const data = JSON.parse(text);
+		if (!data || (data.format !== ACE.FORMAT + '-' + kind)) {
+			throw new Error('種類の違うファイルです');
+		}
+		ACE.project.checkVersion(data);
+		return ACE.project.fromData(kind, data);
+	},
+	//--------------------------------------------------------------------------------------------------
+	// checkVersion
+	// Desc		: 新しすぎるファイルなら、Error を投げる
+	// Param	: 読んだもの
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	checkVersion(data) {
+		if (data.version > ACE.FORMAT_VERSION) {
+			throw new Error('新しい版の ACE で作ったファイルです');
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
 	// toText
-	// Desc		: 保存する形（JSON）にする
+	// Desc		: 全部をまとめて、1つのファイルの中身にする
 	// Param	: プロジェクト
 	// Return	: 文字列
 	//--------------------------------------------------------------------------------------------------
 	toText(project) {
-		const sheets = {};
-		for (const sheet of project.sheets) {
-			sheets[sheet.info.id] = {
-				w: sheet.info.w,
-				h: sheet.info.h,
-				dots: ACE.project.pack(sheet.dots),
-				banks: ACE.project.pack(sheet.banks),
-				palette: Array.from(sheet.palette),
-				motions: sheet.motions
-			};
-		}
-		return JSON.stringify({ format: ACE.FORMAT, version: ACE.FORMAT_VERSION, sheets: sheets }, null, '\t');
+		return JSON.stringify({
+			format: ACE.FORMAT,
+			version: ACE.FORMAT_VERSION,
+			chargens: project.chargens.map((item) => ACE.project.toData('cg', item)),
+			palettes: project.palettes.map((item) => ACE.project.toData('pal', item)),
+			anims: project.anims.map((item) => ACE.project.toData('anm', item))
+		}, null, '\t');
 	},
 	//--------------------------------------------------------------------------------------------------
 	// fromText
-	// Desc		: 保存した形から読む。合わないものは、Error を投げる
+	// Desc		: toText を元に戻す。合わないものは、Error を投げる
 	// Param	: 文字列
 	// Return	: プロジェクト
 	//--------------------------------------------------------------------------------------------------
 	fromText(text) {
 		const data = JSON.parse(text);
-		if (!data || (data.format !== ACE.FORMAT) || !data.sheets) {
+		if (!data || (data.format !== ACE.FORMAT)) {
 			throw new Error('ACE のファイルではありません');
 		}
-		if (data.version > ACE.FORMAT_VERSION) {
-			throw new Error('新しい版の ACE で作ったファイルです');
+		ACE.project.checkVersion(data);
+		if (data.version === 1) {
+			return ACE.project.fromVersion1(data);
 		}
-		const project = ACE.project.create();
-		const number = (value, low, high) => Math.max(low, Math.min(high, Math.trunc(Number(value)) || 0));
-		for (const sheet of project.sheets) {
-			const from = data.sheets[sheet.info.id];
-			if (!from) {
+		const project = {
+			chargens: data.chargens.map((item) => ACE.project.fromData('cg', item)),
+			palettes: data.palettes.map((item) => ACE.project.fromData('pal', item)),
+			anims: data.anims.map((item) => ACE.project.fromData('anm', item))
+		};
+		if ((project.chargens.length === 0) || (project.palettes.length === 0) || (project.anims.length === 0)) {
+			throw new Error('中身が足りません');
+		}
+		return project;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// fromVersion1
+	// Desc		: 最初の試作のファイル。面ごとに、絵とパレットと動きが1つずつ入っている
+	// Param	: 読んだもの
+	// Return	: プロジェクト
+	//--------------------------------------------------------------------------------------------------
+	fromVersion1(data) {
+		const project = { chargens: [], palettes: [], anims: [] };
+		for (const info of ACE.PLANES) {
+			const sheet = data.sheets[info.id];
+			if (!sheet) {
 				continue;
 			}
-			if ((from.w !== sheet.info.w) || (from.h !== sheet.info.h)) {
-				throw new Error('シートの大きさが合いません');
-			}
-			const mask = sheet.info.colors - 1;
-			sheet.dots = ACE.project.unpack(from.dots, sheet.dots.length).map((dot) => dot & mask);
-			sheet.banks = ACE.project.unpack(from.banks, sheet.banks.length).map((bank) => bank & 15);
-			for (let i = 0; i < sheet.palette.length; i++) {
-				sheet.palette[i] = from.palette[i];
-			}
-			sheet.motions = (from.motions || []).map((motion) => ({
-				name: String(motion.name),
-				frames: motion.frames.map((frame) => {
-					const w = number(frame.w, ACE.CELL, sheet.info.w);
-					const h = number(frame.h, ACE.CELL, sheet.info.h);
-					return {
-						x: number(frame.x, 0, sheet.info.w - w), y: number(frame.y, 0, sheet.info.h - h), w: w, h: h,
-						time: number(frame.time, 1, 999), dx: number(frame.dx, -256, 256), dy: number(frame.dy, -256, 256)
-					};
-				})
+			const palette = info.name + 'の色';
+			project.chargens.push(ACE.project.fromData('cg', Object.assign({ name: info.name + '1', plane: info.id, palette: palette }, sheet)));
+			project.palettes.push(ACE.project.fromData('pal', { name: palette, colors: sheet.palette }));
+			const motions = sheet.motions.filter((motion) => motion.frames.length > 0).map((motion) => ({
+				name: motion.name,
+				frames: motion.frames.map((f) => ({
+					time: f.time,
+					parts: [{ chargen: info.name + '1', x: f.x, y: f.y, w: f.w, h: f.h, dx: f.dx, dy: f.dy, bank: -1 }]
+				}))
 			}));
-			if (sheet.motions.length === 0) {
-				sheet.motions.push({ name: '動き1', frames: [] });
+			if (motions.length > 0) {
+				project.anims.push(ACE.project.fromData('anm', { name: info.name + 'の動き', palette: palette, motions: motions }));
 			}
+		}
+		if (project.anims.length === 0) {
+			project.anims.push(ACE.project.createAnim('アニメ1', project.palettes[0].name));
 		}
 		return project;
 	}
