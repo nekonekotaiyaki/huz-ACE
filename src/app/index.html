@@ -98,7 +98,7 @@
 		<canvas id="palette"></canvas>
 	</section>
 	<section id="color-box">
-		<div class="bar"><b id="row-title"></b><span class="info">クリックで選ぶ。2色目は、右クリックか Shift + クリック</span></div>
+		<div class="bar"><b id="row-title"></b><span class="info">続けて2つクリックすると、2色を選べる</span></div>
 		<div id="row"></div>
 		<div id="editor">
 			<div id="now-box">
@@ -117,8 +117,9 @@
 		<div class="warn" id="color-warn"></div>
 	</section>
 	<section id="more">
-		<div class="bar"><b>パレットの編集</b><span id="now-3" class="chip small"></span><span id="pair-now"></span><span class="info">と</span><span id="spare" class="chip small"></span><span id="pair-spare"></span><button id="swap" title="X">持ち替える<kbd>X</kbd></button></div>
+		<div class="bar"><b>パレットの編集</b><span id="now-3" class="chip small"></span><span id="pair-now"></span><span class="info">と</span><span id="spare" class="chip small"></span><span id="pair-spare"></span><span class="info">を選んでいます</span><button id="swap" title="X">持ち替える<kbd>X</kbd></button></div>
 		<div class="bar"><button id="exchange">2色の場所を入れ替える</button><button id="blend">2色の間をグラデーションに</button><button id="copy-color">2色目を、1色目に写す</button></div>
+		<div class="info" id="pair-note"></div>
 		<div class="bar"><span class="name">動かす</span><button id="color-prev">◀ 前へ</button><button id="color-next">後ろへ ▶</button><span class="info">大きい色を、ドラッグでも</span></div>
 		<div class="bar"><span class="name">並べ替え</span><select id="sort-range" aria-label="並べ替える範囲"><option value="pair">2色の間を</option><option value="all">16色全部を</option></select><button id="sort-dark">暗い順</button><button id="sort-light">明るい順</button><button id="sort-hue">色合い順</button><button id="sort-reverse">逆に</button></div>
 		<div class="bar"><span class="name">16色を</span><button id="bank-copy">写す</button><button id="bank-paste">貼る</button><button id="assign" title="P">枠の中の絵に使う<kbd>P</kbd></button></div>
