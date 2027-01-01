@@ -10,7 +10,7 @@ ACE.$ = (id) => document.getElementById(id);
 
 // 3種類のデータの、扱いの違い
 ACE.KINDS = {
-	cg: { list: 'chargens', no: 'chargenNo', title: 'キャラジェネ', extensions: ['ssg', 'scg', 'cg'] },
+	cg: { list: 'chargens', no: 'chargenNo', title: 'キャラジェネ', extensions: ['ssg', 'scg', 'kpic', 'kcg', 'rpic', 'cg', 'clut'] },
 	pal: { list: 'palettes', no: 'paletteNo', title: 'パレット', extensions: ['clut', 'pal'] },
 	anm: { list: 'anims', no: 'animNo', title: 'アニメーション', extensions: ['anm'] }
 };
@@ -73,7 +73,14 @@ ACE.app = {
 		if (!ACE.app.cursors.has(name)) {
 			ACE.app.cursors.set(name, { x: 0, y: 0, w: 32, h: 32 });
 		}
-		return ACE.app.cursors.get(name);
+		// 小さいシートに入れ替わっていたら、中に収める
+		const info = ACE.app.sheet().info;
+		const cursor = ACE.app.cursors.get(name);
+		cursor.w = Math.min(cursor.w, info.w);
+		cursor.h = Math.min(cursor.h, info.h);
+		cursor.x = Math.min(cursor.x, info.w - cursor.w);
+		cursor.y = Math.min(cursor.y, info.h - cursor.h);
+		return cursor;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// color
@@ -91,6 +98,10 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	refresh() {
+		// 色数の少ない面では、その中の色だけを選べる
+		if (!ACE.viewPalette.isBanked()) {
+			ACE.app.colors = ACE.app.colors.map((no) => no & (ACE.app.sheet().info.colors - 1));
+		}
 		for (const view of ACE.app.views) {
 			view.refresh();
 		}
@@ -464,54 +475,121 @@ ACE.app = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// readItem
-	// Desc		: 1つのファイルから読んで、足す。同じ名前があれば、入れ替えるか聞く
+	// Desc		: ファイルから読んで、足す。同じ名前があれば、入れ替えるか聞く。キャラジェネは、.clut も一緒に、何枚でも選べる
 	// Param	: 種類
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	async readItem(kind) {
 		const info = ACE.KINDS[kind];
-		const file = await ACE.host.open(info.title, info.extensions);
-		if (!file) {
-			return;
-		}
+		const files = await ACE.host.openAll(info.title, info.extensions);
+		const extensionOf = (file) => file.name.toLowerCase().split('.').pop();
+		const baseOf = (file) => file.name.replace(/\.[^.]*$/, '');
+		const cluts = files.filter((file) => extensionOf(file) === 'clut');
+		const others = files.filter((file) => extensionOf(file) !== 'clut');
+		const names = [];
 		try {
-			const extension = file.name.toLowerCase().split('.').pop();
-			const name = file.name.replace(/\.[^.]*$/, '');
-			if (extension === 'clut') {
-				ACE.app.readClut(ACE.sup.decodeClut(file.data), file.name);
+			if (others.length === 0) {
+				if (cluts.length > 0) {
+					ACE.app.readClut(ACE.sup.decodeClut(cluts[0].data), cluts[0].name);
+				}
 				return;
 			}
-			const item = ((extension === 'ssg') || (extension === 'scg'))
-				? ACE.sup.decode(file.data, name, ACE.app.palette().name, ACE.app.colors[0] >> 4)
-				: ACE.project.itemFromText(kind, new TextDecoder().decode(file.data));
-			const at = ACE.app.project[info.list].findIndex((other) => other.name === item.name);
-			const choice = (at < 0) ? 1 : await ACE.app.ask('「' + item.name + '」は、もうあります', ['入れ替える', '別の名前で足す', 'やめる']);
-			if ((choice < 0) || (choice > 1)) {
-				return;
+			for (const file of others) {
+				// 同じ名前の .clut か、1つだけ選んだ .clut を、その絵の色にする
+				const clut = cluts.find((other) => baseOf(other) === baseOf(file)) || ((cluts.length === 1) ? cluts[0] : null);
+				const colors = clut ? ACE.sup.decodeClut(clut.data) : null;
+				const item = (kind === 'cg')
+					? ACE.app.decodePicture(extensionOf(file), file.data, baseOf(file), colors ? 0 : (ACE.app.colors[0] >> 4))
+					: ACE.project.itemFromText(kind, new TextDecoder().decode(file.data));
+				if (await ACE.app.putItem(kind, item, colors, clut ? baseOf(clut) : '')) {
+					names.push(item.name);
+				}
 			}
-			ACE.app.edit(() => {
-				const list = ACE.app.project[info.list];
-				if (choice === 0) {
-					list[at] = item;
-					ACE.app[info.no] = at;
-				}
-				else {
-					item.name = ACE.project.uniqueName(list, item.name);
-					list.push(item);
-					ACE.app[info.no] = list.length - 1;
-				}
-				if (kind === 'cg') {
-					ACE.app.followPalette(item.palette);
-				}
-				if (kind === 'anm') {
-					ACE.viewAnim.reset();
-				}
-			});
-			ACE.app.message('「' + item.name + '」を読みました');
+			if (names.length > 0) {
+				const isBare = (kind === 'cg') && (cluts.length === 0) && (extensionOf(others[0]) !== 'cg');
+				ACE.app.message('「' + names.join('」「') + '」を読みました' + (isBare ? '。色は、今のパレットのままです（.clut も一緒に選ぶと、色も入ります）' : ''));
+			}
 		}
 		catch (error) {
 			ACE.app.message('読めませんでした: ' + error.message);
 		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// decodePicture
+	// Desc		: 拡張子に合わせて、キャラジェネを作る
+	// Param	: 拡張子
+	//			: バイト列
+	//			: 名前
+	//			: 16色のとき、マスに付けるパレットの番号
+	// Return	: キャラジェネ
+	//--------------------------------------------------------------------------------------------------
+	decodePicture(extension, data, name, bank) {
+		const palette = ACE.app.palette().name;
+		switch (extension) {
+		case 'ssg':
+		case 'scg':
+			return ACE.sup.decode(data, name, palette, bank);
+		case 'kpic':
+		case 'kcg':
+			return ACE.king.decode(data, name, palette, bank);
+		case 'rpic':
+			return ACE.rainbow.decode(data, name, palette);
+		default:
+			return ACE.project.itemFromText('cg', new TextDecoder().decode(data));
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// putItem
+	// Desc		: 読んだものを足す。同じ名前があれば、入れ替えるか聞く
+	// Param	: 種類
+	//			: 読んだもの
+	//			: 一緒に読んだ色。なければ null
+	//			: その色の、パレットの名前
+	// Return	: やめたら false
+	//--------------------------------------------------------------------------------------------------
+	async putItem(kind, item, colors, colorsName) {
+		const info = ACE.KINDS[kind];
+		const at = ACE.app.project[info.list].findIndex((other) => other.name === item.name);
+		const choice = (at < 0) ? 1 : await ACE.app.ask('「' + item.name + '」は、もうあります', ['入れ替える', '別の名前で足す', 'やめる']);
+		if ((choice < 0) || (choice > 1)) {
+			return false;
+		}
+		ACE.app.edit(() => {
+			const list = ACE.app.project[info.list];
+			if (colors !== null) {
+				// 同じ名前で、同じ色のパレットがあれば、それを使う（1つの .clut を、何枚もの絵で使うとき）
+				const palettes = ACE.app.project.palettes;
+				const made = ACE.project.createPalette(colorsName);
+				made.colors.fill(ACE.color.BLACK);
+				made.colors.set(colors.slice(0, ACE.COLOR_MAX));
+				const old = palettes.findIndex((palette) => palette.name === colorsName);
+				if ((old >= 0) && (choice === 0)) {
+					made.uses = palettes[old].uses;
+					palettes[old] = made;
+				}
+				else if ((old < 0) || palettes[old].colors.some((color, no) => color !== made.colors[no])) {
+					made.name = ACE.project.uniqueName(palettes, colorsName);
+					palettes.push(made);
+				}
+				item.palette = made.name;
+			}
+			if (choice === 0) {
+				list[at] = item;
+				ACE.app[info.no] = at;
+			}
+			else {
+				item.name = ACE.project.uniqueName(list, item.name);
+				list.push(item);
+				ACE.app[info.no] = list.length - 1;
+			}
+			if (kind === 'cg') {
+				ACE.app.followPalette(item.palette);
+			}
+			if (kind === 'anm') {
+				ACE.viewAnim.reset();
+			}
+		});
+		return true;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// writeItem
@@ -522,21 +600,33 @@ ACE.app = {
 	async writeItem(kind) {
 		const info = ACE.KINDS[kind];
 		const item = ACE.app.project[info.list][ACE.app[info.no]];
-		if ((kind === 'cg') && (item.info.chip === 'HuC6270')) {
-			const extension = (item.info.id === 'sprite') ? 'ssg' : 'scg';
-			await ACE.app.write(item.name + '.' + extension, info.title, extension, ACE.sup.encode(item));
+		if (kind === 'cg') {
+			let extension = { sprite: 'ssg', bg: 'scg', king: 'kpic', rainbow: 'rpic' }[item.info.id];
+			if (extension === 'kpic') {
+				const choice = await ACE.app.ask('「' + item.name + '」を書きます', ['ドット（.kpic、内部ドット）', 'キャラジェネ（.kcg、外部ブロック）', 'やめる']);
+				if ((choice < 0) || (choice > 1)) {
+					return;
+				}
+				extension = (choice === 0) ? 'kpic' : 'kcg';
+			}
+			const data = (item.info.id === 'king') ? ACE.king.encode(item, extension === 'kcg')
+				: ((extension === 'rpic') ? ACE.rainbow.encode(item) : ACE.sup.encode(item));
+			await ACE.app.write(item.name + '.' + extension, info.title, extension, data);
 			return;
 		}
 		if (kind === 'pal') {
-			const first = ACE.app.colors[0] & 0xf0;
+			// 1本で使う面なら、その絵の色数分。16色ずつの面なら、選んでいる1本
+			const count = ACE.viewPalette.isBanked() ? ACE.BANK : ACE.app.sheet().info.colors;
+			const first = ACE.viewPalette.isBanked() ? (ACE.app.colors[0] & 0xf0) : 0;
 			const choice = await ACE.app.ask('「' + item.name + '」を書きます',
-				[first + '〜' + (first + 15) + '番の16色（.clut）', '256色（.clut）', '使い道の印も一緒に（.pal、ACE 用）', 'やめる']);
+				[first + '〜' + (first + count - 1) + '番の' + count + '色（.clut）', '256色（.clut）', '使い道の印も一緒に（.pal、ACE 用）', 'やめる']);
 			if ((choice < 0) || (choice > 2)) {
 				return;
 			}
 			if (choice < 2) {
-				const colors = (choice === 0) ? item.colors.slice(first, first + 16) : item.colors;
-				await ACE.app.write(item.name + ((choice === 0) ? ('-' + (first >> 4)) : '') + '.clut', 'CLUT', 'clut', ACE.sup.encodeClut(Array.from(colors)));
+				const colors = (choice === 0) ? item.colors.slice(first, first + count) : item.colors;
+				const tail = ((choice === 0) && ACE.viewPalette.isBanked()) ? ('-' + (first >> 4)) : '';
+				await ACE.app.write(item.name + tail + '.clut', 'CLUT', 'clut', ACE.sup.encodeClut(Array.from(colors)));
 				return;
 			}
 		}
@@ -544,18 +634,17 @@ ACE.app = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// readClut
-	// Desc		: .clut の色を、今のパレットに入れる。選んでいる行の先頭から、入るだけ
+	// Desc		: .clut の色を、今のパレットに入れる。16色ずつの面なら、選んでいる行の先頭から。ほかは 0 番から
 	// Param	: 色の配列
 	//			: ファイルの名前
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	readClut(list, name) {
-		const first = (list.length >= ACE.COLOR_MAX) ? 0 : (ACE.app.colors[0] & 0xf0);
+		const first = ((list.length >= ACE.COLOR_MAX) || !ACE.viewPalette.isBanked()) ? 0 : (ACE.app.colors[0] & 0xf0);
 		const count = Math.min(list.length, ACE.COLOR_MAX - first);
 		ACE.app.edit(() => ACE.app.palette().colors.set(list.slice(0, count), first));
 		ACE.app.message(name + ' の ' + count + ' 色を、「' + ACE.app.palette().name + '」の ' + first + ' 番から入れました');
 	},
-
 	//--------------------------------------------------------------------------------------------------
 	// write
 	// Desc		: ファイルに書いて、結果を知らせる
@@ -598,7 +687,7 @@ ACE.app = {
 		cursor.y = Math.max(0, Math.min(info.h - cursor.h, Math.floor(y / info.unit) * info.unit));
 
 		// 絵のあるところへ動いたら、そこのパレットを選ぶ
-		if ((info.colors === 16) && !ACE.project.isEmpty(sheet, cursor)) {
+		if (ACE.project.isBanked(info) && !ACE.project.isEmpty(sheet, cursor)) {
 			const bank = ACE.project.bankAt(sheet, cursor.x, cursor.y);
 			ACE.app.colors = ACE.app.colors.map((color) => bank * ACE.BANK + (color & 15));
 		}
@@ -668,7 +757,7 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	assignBank() {
-		if (ACE.app.sheet().info.colors === 16) {
+		if (ACE.project.isBanked(ACE.app.sheet().info)) {
 			ACE.app.edit((sheet, area) => ACE.project.setBank(sheet, area, ACE.app.colors[0] >> 4));
 		}
 	},
@@ -837,7 +926,7 @@ ACE.app = {
 		const rgba = context.getImageData(0, 0, w, h).data;
 
 		// 使う番号。16色の面なら、選んでいる1本。それより多い面では、選んでいる色の入る範囲だけにもできる（1枚の中に、何人分かの色を分けて持つため）
-		let count = ACE.BANK;
+		let count = Math.min(ACE.BANK, info.colors);
 		if (info.colors > ACE.BANK) {
 			const counts = [info.colors, 128, 64, 32, 16].filter((n, i) => (i === 0) || (n < info.colors));
 			const names = counts.map((n) => {
@@ -852,7 +941,7 @@ ACE.app = {
 		}
 		const first = Math.floor(ACE.app.colors[0] / count) * count;
 		const slots = Array.from({ length: count }, (none, i) => first + i).filter((no) => !ACE.viewPalette.isClear(no));
-		const bank = (info.colors === 16) ? (ACE.app.colors[0] >> 4) : 0;
+		const bank = ACE.project.isBanked(info) ? (ACE.app.colors[0] >> 4) : 0;
 		const target = '「' + ACE.app.palette().name + '」' + 'の ' + slots[0] + '〜' + slots[slots.length - 1] + '番';
 		const choice = await ACE.app.ask(bitmap.width + '×' + bitmap.height + ' の画像です。色をどうしますか？', [target + ' を作り直す', '今の色に合わせる', 'やめる']);
 		if ((choice < 0) || (choice > 1)) {

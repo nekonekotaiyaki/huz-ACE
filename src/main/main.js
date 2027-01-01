@@ -55,15 +55,17 @@ function createWindow() {
 	});
 }
 
-ipcMain.handle('open', async (event, title, extensions) => {
-	const result = await dialog.showOpenDialog(gWindow, { properties: ['openFile'], filters: [{ name: title, extensions: extensions }] });
-	if (result.canceled) {
-		return null;
+ipcMain.handle('open', async (event, title, extensions, isMany) => {
+	const result = await dialog.showOpenDialog(gWindow, {
+		properties: isMany ? ['openFile', 'multiSelections'] : ['openFile'], filters: [{ name: title, extensions: extensions }]
+	});
+	const files = [];
+	for (const file of result.canceled ? [] : result.filePaths) {
+		const data = await fs.readFile(file);
+		gAllowed.add(file);
+		files.push({ name: path.basename(file), path: file, data: new Uint8Array(data) });
 	}
-	const file = result.filePaths[0];
-	const data = await fs.readFile(file);
-	gAllowed.add(file);
-	return { name: path.basename(file), path: file, data: new Uint8Array(data) };
+	return files;
 });
 
 ipcMain.handle('save', async (event, file, name, title, extension, data) => {

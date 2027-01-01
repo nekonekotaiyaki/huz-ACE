@@ -99,7 +99,7 @@ ACE.viewZoom = {
 	prepareBank(px, py) {
 		const sheet = ACE.app.sheet();
 		const bank = ACE.app.color()[0] >> 4;
-		if ((sheet.info.colors !== 16) || (ACE.viewZoom.paints === 0) || (ACE.project.bankAt(sheet, px, py) === bank)) {
+		if (!ACE.project.isBanked(sheet.info) || (ACE.viewZoom.paints === 0) || (ACE.project.bankAt(sheet, px, py) === bank)) {
 			return;
 		}
 		const unit = sheet.info.unit;
@@ -138,7 +138,7 @@ ACE.viewZoom = {
 		ACE.app.begin();
 		sheet = ACE.app.sheet();				// begin で、写しに入れ替わる。元のものは、取り消し用なので、変えてはいけない
 		const color = ACE.app.color()[0];
-		ACE.viewZoom.paints = isRight ? 0 : ((sheet.info.colors === 16) ? (color & 15) : color);
+		ACE.viewZoom.paints = isRight ? 0 : (color & (sheet.info.colors - 1));
 		ACE.viewZoom.start = dot;
 		ACE.viewZoom.last = dot;
 		ACE.viewZoom.base = ACE.draw.copy(sheet, area);

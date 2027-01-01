@@ -111,7 +111,7 @@ ACE.viewSheet = {
 			button.classList.toggle('on', ACE.PLANES[no].id === info.id);
 			button.disabled = (ACE.app.mode === 'anim') && (ACE.PLANES[no].id !== 'sprite');
 		});
-		let text = info.chip + '　' + info.colors + '色　（' + area.x + ', ' + area.y + '）';
+		let text = info.chip + '　' + info.w + '×' + info.h + '　' + info.colors + '色　（' + area.x + ', ' + area.y + '）';
 		if (info.chip === 'HuC6270') {
 			const no = ACE.sup.patternNo(info, area.x, area.y);
 			text += '　' + info.unit + '×' + info.unit + ' の ' + no + ' 番　先頭から +0x' + ACE.sup.address(info, no).toString(16).toUpperCase().padStart(4, '0') + ' ワード';

@@ -174,7 +174,7 @@ ACE.viewAnim = {
 	//--------------------------------------------------------------------------------------------------
 	colorsOf(sheet) {
 		const own = ACE.project.find(ACE.app.project.palettes, sheet.palette);
-		return ((ACE.app.mode === 'anim') && (sheet.info.colors !== 16) && own) ? own.colors : ACE.app.palette().colors;
+		return ((ACE.app.mode === 'anim') && !ACE.project.isBanked(sheet.info) && own) ? own.colors : ACE.app.palette().colors;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// addFrame

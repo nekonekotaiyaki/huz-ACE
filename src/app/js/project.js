@@ -2,25 +2,26 @@
 // File		: project.js
 // Desc		: 編集しているもの全部。画面のことは知らない
 //			: 3種類のデータは、別々に持つ。1つずつのファイルにも、まとめて1つのファイルにもできる
-//			: - キャラジェネ（SUP は .ssg と .scg、ほかは .cg）: 点の並び。面ごとに、何枚でも。16色の面は、マスごとに、どのパレットを使うかも持つ
+//			: - キャラジェネ（.ssg .scg .kpic .kcg .rpic）: 点の並び。面ごとに、何枚でも。16色の面は、マスごとに、どのパレットを使うかも持つ
 //			: - パレット（.pal）: 256色。16色の面では、16色ずつ16本に分けて、スプライトと BG で分け合う
 //			: - アニメーション（.anm）: キャラジェネの一部を、部品として重ねて、1コマにする。絵は持たず、名前で指す
 //--------------------------------------------------------------------------------------------------
 'use strict';
 
 // 面。SUP は HuC6270 のこと。SP がスプライト。colors は初めの色数で、choices の中から選び直せる（HuC6270 の BG は、2つ合わせると256色になる）
-// 色数が 16 なら、点の値は 0〜15 で、マスのパレット番号と合わせて色が決まる。それより多ければ、点の値がそのまま番号
+// w と h は、新しく作るときの大きさ。KING と RAINBOW は、読んだファイルに合わせて変わる
+// 色数が 16 なら、点の値は 0〜15 で、マスのパレット番号と合わせて色が決まる。RAINBOW と、ほかの色数では、点の値がそのまま番号
 ACE.PLANES = [
 	{ id: 'sprite', name: 'SUP SP', chip: 'HuC6270', w: 256, h: 256, colors: 16, choices: [16, 256], unit: 16 },
 	{ id: 'bg', name: 'SUP BG', chip: 'HuC6270', w: 256, h: 256, colors: 16, choices: [16, 256], unit: 8 },
-	{ id: 'king', name: 'KING', chip: 'HuC6272', w: 256, h: 512, colors: 256, choices: [16, 256], unit: 8 },
-	{ id: 'rainbow', name: 'RAINBOW', chip: 'HuC6271', w: 256, h: 240, colors: 128, choices: [128], unit: 8 }
+	{ id: 'king', name: 'KING', chip: 'HuC6272', w: 256, h: 256, colors: 256, choices: [4, 16, 256], unit: 8 },
+	{ id: 'rainbow', name: 'RAINBOW', chip: 'HuC6271', w: 256, h: 240, colors: 128, choices: [16, 32, 64, 128], unit: 8 }
 ];
 ACE.CELL = 8;
 ACE.BANK = 16;							// 1本のパレットの色の数
 ACE.COLOR_MAX = 256;
 ACE.FORMAT = 'huz-ace';					// まとめたファイル。1つずつなら、後ろに -cg、-pal、-anm が付く
-ACE.FORMAT_VERSION = 3;
+ACE.FORMAT_VERSION = 4;
 
 ACE.project = {
 	//--------------------------------------------------------------------------------------------------
@@ -48,11 +49,15 @@ ACE.project = {
 	//			: 面の id
 	//			: 一緒に使うパレットの名前
 	//			: 色数（省くと、面の初めの色数）
+	//			: 幅（省くと、面の初めの大きさ）
+	//			: 高さ
 	// Return	: キャラジェネ。info は、面の写しで、色数だけが違うことがある
 	//--------------------------------------------------------------------------------------------------
-	createChargen(name, plane, palette, colors) {
+	createChargen(name, plane, palette, colors, w, h) {
 		const base = ACE.PLANES.find((p) => p.id === plane);
-		const info = Object.assign({}, base, { colors: base.choices.includes(colors) ? colors : base.colors });
+		const info = Object.assign({}, base, {
+			colors: base.choices.includes(colors) ? colors : base.colors, w: w || base.w, h: h || base.h
+		});
 		return {
 			name: name,
 			info: info,
@@ -62,8 +67,28 @@ ACE.project = {
 		};
 	},
 	//--------------------------------------------------------------------------------------------------
+	// isBanked
+	// Desc		: マスごとに、16色のパレットを選ぶ面か。RAINBOW は、16色でも、1枚に1本
+	// Param	: 面の情報
+	// Return	: そうなら true
+	//--------------------------------------------------------------------------------------------------
+	isBanked(info) {
+		return (info.colors === 16) && (info.id !== 'rainbow');
+	},
+	//--------------------------------------------------------------------------------------------------
+	// isSheetSize
+	// Desc		: シートの幅や高さに使える大きさか
+	// Param	: 大きさ
+	//			: この倍数であること
+	// Return	: 使えるなら true
+	//--------------------------------------------------------------------------------------------------
+	isSheetSize(size, unit) {
+		return Number.isInteger(size) && (size > 0) && (size <= 512) && (size % unit === 0);
+	},
+	//--------------------------------------------------------------------------------------------------
 	// setColors
-	// Desc		: 色数を変える。16色から256色へは、見た目が変わらない。逆は、マスごとに、一番多く使っているパレットに寄せる
+	// Desc		: 色数を変える。増やすときは、見た目が変わらない。減らすと、入らない番号の色が変わる
+	//			: 16色のパレットを選ぶ面では、マスごとに、一番多く使っているパレットに寄せる
 	// Param	: キャラジェネ
 	//			: 色数
 	// Return	: なし
@@ -73,24 +98,23 @@ ACE.project = {
 		if ((info.colors === colors) || !info.choices.includes(colors)) {
 			return;
 		}
+		const next = Object.assign({}, info, { colors: colors });
+		const wasBanked = ACE.project.isBanked(info);
+		const isBanked = ACE.project.isBanked(next);
 		for (let cy = 0; cy < info.h; cy += ACE.CELL) {
 			for (let cx = 0; cx < info.w; cx += ACE.CELL) {
 				const counts = new Array(16).fill(0);
-				const dots = [];
+				const bank = ACE.project.bankAt(sheet, cx, cy);
 				for (let i = 0; i < ACE.CELL * ACE.CELL; i++) {
 					const at = (cy + (i >> 3)) * info.w + cx + (i & 7);
-					dots.push(at);
-					counts[sheet.dots[at] >> 4] += (sheet.dots[at] !== 0) ? 1 : 0;
-				}
-				const bank = ACE.project.bankAt(sheet, cx, cy);
-				for (const at of dots) {
 					const dot = sheet.dots[at];
-					sheet.dots[at] = (colors === 16) ? (dot & 15) : ((dot === 0) ? 0 : (bank * ACE.BANK + dot));
+					counts[wasBanked ? bank : (dot >> 4)] += (dot !== 0) ? 1 : 0;
+					sheet.dots[at] = (dot === 0) ? 0 : ((bank * ACE.BANK + dot) & (colors - 1));
 				}
-				sheet.banks[(cy >> 3) * (info.w >> 3) + (cx >> 3)] = (colors === 16) ? counts.indexOf(Math.max(...counts)) : 0;
+				sheet.banks[(cy >> 3) * (info.w >> 3) + (cx >> 3)] = isBanked ? counts.indexOf(Math.max(...counts)) : 0;
 			}
 		}
-		sheet.info = Object.assign({}, info, { colors: colors });
+		sheet.info = next;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// createPalette
@@ -173,7 +197,7 @@ ACE.project = {
 	// Return	: 番号（16色でない面は 0）
 	//--------------------------------------------------------------------------------------------------
 	bankAt(sheet, x, y) {
-		return (sheet.info.colors === 16) ? sheet.banks[(y >> 3) * (sheet.info.w >> 3) + (x >> 3)] : 0;
+		return ACE.project.isBanked(sheet.info) ? sheet.banks[(y >> 3) * (sheet.info.w >> 3) + (x >> 3)] : 0;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// colorAt
@@ -318,10 +342,11 @@ ACE.project = {
 		const name = String(data.name || '名前なし');
 		if (kind === 'cg') {
 			const info = ACE.PLANES.find((p) => p.id === data.plane);
-			if (!info || (data.w !== info.w) || (data.h !== info.h)) {
+			const isFree = info && (info.chip !== 'HuC6270') && ACE.project.isSheetSize(data.w, ACE.CELL) && ACE.project.isSheetSize(data.h, ACE.CELL);
+			if (!info || (!isFree && ((data.w !== info.w) || (data.h !== info.h)))) {
 				throw new Error('キャラジェネの面か大きさが合いません');
 			}
-			const chargen = ACE.project.createChargen(name, info.id, String(data.palette || ''), data.colors);
+			const chargen = ACE.project.createChargen(name, info.id, String(data.palette || ''), data.colors, data.w, data.h);
 			chargen.dots = ACE.project.unpack(data.dots, chargen.dots.length).map((dot) => dot & (chargen.info.colors - 1));
 			chargen.banks = ACE.project.unpack(data.banks, chargen.banks.length).map((bank) => bank & 15);
 			return chargen;
@@ -421,7 +446,7 @@ ACE.project = {
 		if (data.version === 1) {
 			ACE.project.fromVersion1(data);
 		}
-		if (data.version < 3) {
+		if (data.version < 4) {
 			ACE.project.splitTall(data);
 		}
 		const project = {
@@ -470,7 +495,7 @@ ACE.project = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// splitTall
-	// Desc		: 2番目の版までの、高さ 512 の SUP の絵を、256 ずつの2枚に分ける。部品も、分けた先を指すように直す
+	// Desc		: 3番目の版までの、高さ 512 の絵を、256 ずつの2枚に分ける。部品も、分けた先を指すように直す
 	// Param	: 読んだもの。直したものに変わる
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------

@@ -7,7 +7,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('aceHost', {
-	open: (title, extensions) => ipcRenderer.invoke('open', title, extensions),
+	open: (title, extensions, isMany) => ipcRenderer.invoke('open', title, extensions, isMany),
 	save: (path, name, title, extension, data) => ipcRenderer.invoke('save', path, name, title, extension, data),
 	setDirty: (isDirty) => ipcRenderer.send('dirty', isDirty)
 });

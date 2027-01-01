@@ -108,7 +108,7 @@ ACE.image = {
 	render(sheet, colors, area, bank) {
 		const image = new ImageData(area.w, area.h);
 		const rgb = Array.from(colors, (color) => ACE.color.toRgb(color));
-		const isForced = (bank >= 0) && (sheet.info.colors === 16);
+		const isForced = (bank >= 0) && ACE.project.isBanked(sheet.info);
 		for (let y = 0; y < area.h; y++) {
 			for (let x = 0; x < area.w; x++) {
 				const dot = sheet.dots[(area.y + y) * sheet.info.w + area.x + x];
