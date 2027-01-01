@@ -129,7 +129,7 @@ ACE.start = () => {
 		}
 	});
 	app.project = ACE.project.create();
-	for (const view of [ACE.viewData, ACE.viewSheet, ACE.viewZoom, ACE.viewPalette, ACE.viewAnim]) {
+	for (const view of [ACE.viewData, ACE.viewSheet, ACE.viewZoom, ACE.viewPalette, ACE.viewAnim, ACE.viewScene]) {
 		view.init();
 		app.views.push(view);
 	}

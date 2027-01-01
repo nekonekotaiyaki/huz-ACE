@@ -7,17 +7,34 @@ The **character editor** of the Huz Project. Draw graphics for the HuC62 chipset
 [日本語](README_jp.md)
 
 ## Features
-There are three kinds of data, kept apart from each other.
+There are four kinds of data, kept apart from each other.
 
 | Data | Contents | Single file |
 |---|---|---|
 | Character generator | Dots. Any number of sheets for each plane. SUP sheets are 256×256, made of four 128×128 blocks | `.ssg` (SUP SP), `.scg` (SUP BG), `.kpic` (KING internal dot), `.kcg` (KING external block), `.rpic` (RAINBOW) |
 | Palette | 256 colors. 16-color planes use it as 16 rows of 16, shared by sprites and BG | `.clut`, or `.pal` to keep the row labels |
 | Animation | Cells, each made by layering parts of character generators, and their order | `.anm` |
+| Scene | Which colors of which palette go where in the 512 colors of the real machine. Overlapping entries are for swapping | `.clpk` |
 
-All of these except `.pal` and `.anm` are the same formats that `imageconv` of huz-c62tool makes. Pick a picture and its `.clut` together to load both, edit the colors, then write them back. Pictures without a palette (KING 64K and 16M colors, RAINBOW DCT) are not supported.
+All of these except `.pal`, `.anm` and `.clpk` are the same formats that `imageconv` of huz-c62tool makes. Pick a picture and its `.clut` together to load both, edit the colors, then write them back. Pictures without a palette (KING 64K and 16M colors, RAINBOW DCT) are not supported.
 
 Without the 16-byte header, `.ssg` and `.scg` can be sent to VRAM as they are. They carry no palette row numbers, since those belong to the BAT and the sprite table.
+
+### `.clpk` (CLUT pack)
+All numbers are little endian.
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 1 | Type, 30 |
+| 1 | 1 | 0 |
+| 2 | 2 | Bytes after the header |
+| 4 | 2 | Number of entries |
+| 6 | 2 | 1 |
+| 8 | 8 | 0 |
+| 16 | 4 × entries | Directory: destination (2 bytes, 0–511) and number of colors (2 bytes) |
+| then | 2 × all colors | YUV844 colors, in directory order |
+
+With huz-c62sdk, each entry can be passed as it is to `nt_write_palette(destination, colors, count)`.
 
 "Save" (保存) puts everything in one `.ace` file. Single files are read and written with the buttons on the right.
 

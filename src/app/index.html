@@ -85,6 +85,7 @@
 		<div id="data-cg"></div>
 		<div id="data-pal"></div>
 		<div id="data-anm"></div>
+		<div id="data-clpk"></div>
 		<div id="part-box">
 			<div class="bar"><b>部品</b><button id="part-add" title="A">枠の中を置く<kbd>A</kbd></button></div>
 			<div id="parts"></div>
@@ -141,6 +142,20 @@
 	<form method="dialog"><button>閉じる</button></form>
 </dialog>
 
+<dialog id="scene">
+	<div class="bar"><b id="scene-title"></b></div>
+	<div id="scene-body">
+		<canvas id="scene-map"></canvas>
+		<div>
+			<table>
+				<thead><tr><th></th><th>パレット</th><th>元の番号</th><th>色数</th><th>送り先</th><th></th></tr></thead>
+				<tbody id="scene-rows"></tbody>
+			</table>
+			<div class="bar"><button id="scene-add">今のパレットを足す</button><button id="scene-close">閉じる</button></div>
+			<p class="info">左が、実機の 512 色です。送り先は 0〜511 番。<br>同じ場所に重ねると、差し替え用になります（左には、先の行の色が出て、黄色い印が付きます）。</p>
+		</div>
+	</div>
+</dialog>
 <dialog id="ask"><p id="ask-text"></p><div id="ask-choices"></div></dialog>
 
 <script src="js/color.js"></script>
@@ -148,6 +163,7 @@
 <script src="js/sup.js"></script>
 <script src="js/king.js"></script>
 <script src="js/rainbow.js"></script>
+<script src="js/scene.js"></script>
 <script src="js/draw.js"></script>
 <script src="js/image.js"></script>
 <script src="js/host.js"></script>
@@ -157,6 +173,7 @@
 <script src="js/view_zoom.js"></script>
 <script src="js/view_palette.js"></script>
 <script src="js/view_motion.js"></script>
+<script src="js/view_scene.js"></script>
 <script src="js/sample.js"></script>
 <script src="js/main.js"></script>
 </body>

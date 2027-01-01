@@ -1,10 +1,11 @@
 //--------------------------------------------------------------------------------------------------
 // File		: project.js
 // Desc		: 編集しているもの全部。画面のことは知らない
-//			: 3種類のデータは、別々に持つ。1つずつのファイルにも、まとめて1つのファイルにもできる
+//			: 4種類のデータは、別々に持つ。1つずつのファイルにも、まとめて1つのファイルにもできる
 //			: - キャラジェネ（.ssg .scg .kpic .kcg .rpic）: 点の並び。面ごとに、何枚でも。16色の面は、マスごとに、どのパレットを使うかも持つ
 //			: - パレット（.pal）: 256色。16色の面では、16色ずつ16本に分けて、スプライトと BG で分け合う
 //			: - アニメーション（.anm）: キャラジェネの一部を、部品として重ねて、1コマにする。絵は持たず、名前で指す
+//			: - シーン（.clpk）: どのパレットを、実機の 512 色のどこへ送るか。色は持たず、名前で指す
 //--------------------------------------------------------------------------------------------------
 'use strict';
 
@@ -28,7 +29,7 @@ ACE.project = {
 	// create
 	// Desc		: 空のプロジェクトを作る
 	// Param	: なし
-	// Return	: { chargens, palettes, anims }
+	// Return	: { chargens, palettes, anims, scenes }
 	//--------------------------------------------------------------------------------------------------
 	create() {
 		return {
@@ -39,7 +40,8 @@ ACE.project = {
 				ACE.project.createChargen('RAINBOW1', 'rainbow', 'RAINBOWの色')
 			],
 			palettes: ['パレット1', 'KINGの色', 'RAINBOWの色'].map(ACE.project.createPalette),
-			anims: [ACE.project.createAnim('アニメ1', 'パレット1')]
+			anims: [ACE.project.createAnim('アニメ1', 'パレット1')],
+			scenes: [ACE.project.createScene('シーン1')]
 		};
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -152,6 +154,28 @@ ACE.project = {
 	//--------------------------------------------------------------------------------------------------
 	createAnim(name, palette) {
 		return { name: name, palette: palette, motions: [ACE.project.createMotion('動き1')] };
+	},
+	//--------------------------------------------------------------------------------------------------
+	// createScene
+	// Desc		: 空のシーンを作る
+	// Param	: 名前
+	// Return	: シーン。entries は、{ palette, from, count, to } の配列
+	//--------------------------------------------------------------------------------------------------
+	createScene(name) {
+		return { name: name, entries: [] };
+	},
+	//--------------------------------------------------------------------------------------------------
+	// fixEntry
+	// Desc		: シーンの1本の数を、パレットの 256 色と、送り先の 512 色に収める
+	// Param	: 1本
+	// Return	: 直したもの（同じもの）
+	//--------------------------------------------------------------------------------------------------
+	fixEntry(entry) {
+		const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+		entry.from = clamp(entry.from, 0, ACE.COLOR_MAX - 1);
+		entry.count = clamp(entry.count, 1, ACE.COLOR_MAX - entry.from);
+		entry.to = clamp(entry.to, 0, ACE.scene.SLOTS - entry.count);
+		return entry;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// createMotion
@@ -314,7 +338,7 @@ ACE.project = {
 	//--------------------------------------------------------------------------------------------------
 	// toData
 	// Desc		: 1つのデータを、ファイルに書ける形にする
-	// Param	: 種類（'cg'、'pal'、'anm'）
+	// Param	: 種類（'cg'、'pal'、'anm'、'clpk'）
 	//			: データ
 	// Return	: 書ける形
 	//--------------------------------------------------------------------------------------------------
@@ -327,6 +351,9 @@ ACE.project = {
 		}
 		if (kind === 'pal') {
 			return { name: item.name, colors: Array.from(item.colors), uses: item.uses };
+		}
+		if (kind === 'clpk') {
+			return { name: item.name, entries: item.entries };
 		}
 		return { name: item.name, palette: item.palette, motions: item.motions };
 	},
@@ -358,6 +385,13 @@ ACE.project = {
 			});
 			palette.uses = palette.uses.map((use, i) => ['sprite', 'bg'].includes((data.uses || [])[i]) ? data.uses[i] : '');
 			return palette;
+		}
+		if (kind === 'clpk') {
+			const scene = ACE.project.createScene(name);
+			scene.entries = (data.entries || []).map((entry) => ACE.project.fixEntry({
+				palette: String(entry.palette), from: number(entry.from, 0, 255), count: number(entry.count, 1, 256), to: number(entry.to, 0, 511)
+			}));
+			return scene;
 		}
 		const anim = ACE.project.createAnim(name, String(data.palette || ''));
 		const motions = (data.motions || []).map((motion) => ({
@@ -428,7 +462,8 @@ ACE.project = {
 			version: ACE.FORMAT_VERSION,
 			chargens: project.chargens.map((item) => ACE.project.toData('cg', item)),
 			palettes: project.palettes.map((item) => ACE.project.toData('pal', item)),
-			anims: project.anims.map((item) => ACE.project.toData('anm', item))
+			anims: project.anims.map((item) => ACE.project.toData('anm', item)),
+			scenes: project.scenes.map((item) => ACE.project.toData('clpk', item))
 		}, null, '\t');
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -452,8 +487,12 @@ ACE.project = {
 		const project = {
 			chargens: data.chargens.map((item) => ACE.project.fromData('cg', item)),
 			palettes: data.palettes.map((item) => ACE.project.fromData('pal', item)),
-			anims: data.anims.map((item) => ACE.project.fromData('anm', item))
+			anims: data.anims.map((item) => ACE.project.fromData('anm', item)),
+			scenes: (data.scenes || []).map((item) => ACE.project.fromData('clpk', item))
 		};
+		if (project.scenes.length === 0) {
+			project.scenes.push(ACE.project.createScene('シーン1'));		// シーンのなかった頃のファイル
+		}
 		if ((project.chargens.length === 0) || (project.palettes.length === 0) || (project.anims.length === 0)) {
 			throw new Error('中身が足りません');
 		}

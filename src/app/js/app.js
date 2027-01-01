@@ -8,11 +8,12 @@ ACE.UNDO_MAX = 200;
 ACE.STORE_KEY = 'huz-ace';				// 閉じても続きから始められるように、ブラウザの中に控えておく場所
 ACE.$ = (id) => document.getElementById(id);
 
-// 3種類のデータの、扱いの違い
+// 4種類のデータの、扱いの違い
 ACE.KINDS = {
 	cg: { list: 'chargens', no: 'chargenNo', title: 'キャラジェネ', extensions: ['ssg', 'scg', 'kpic', 'kcg', 'rpic', 'cg', 'clut'] },
 	pal: { list: 'palettes', no: 'paletteNo', title: 'パレット', extensions: ['clut', 'pal'] },
-	anm: { list: 'anims', no: 'animNo', title: 'アニメーション', extensions: ['anm'] }
+	anm: { list: 'anims', no: 'animNo', title: 'アニメーション', extensions: ['anm'] },
+	clpk: { list: 'scenes', no: 'sceneNo', title: 'シーン', extensions: ['clpk'] }
 };
 
 ACE.app = {
@@ -21,6 +22,7 @@ ACE.app = {
 	chargenNo: 0,							// 編集しているもの
 	paletteNo: 0,
 	animNo: 0,
+	sceneNo: 0,
 	cursors: new Map(),						// キャラジェネごとの、枠（名前で引く）
 	colors: [15, 1],						// 選んでいる色と、2色目（0〜255）
 	tool: 'pen',
@@ -61,6 +63,15 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	anim() {
 		return ACE.app.project.anims[ACE.app.animNo];
+	},
+	//--------------------------------------------------------------------------------------------------
+	// scene
+	// Desc		: 編集しているシーン
+	// Param	: なし
+	// Return	: シーン
+	//--------------------------------------------------------------------------------------------------
+	scene() {
+		return ACE.app.project.scenes[ACE.app.sceneNo];
 	},
 	//--------------------------------------------------------------------------------------------------
 	// cursor
@@ -176,6 +187,7 @@ ACE.app = {
 		ACE.app.project = project;
 		ACE.app.chargenNo = 0;
 		ACE.app.animNo = 0;
+		ACE.app.sceneNo = 0;
 		ACE.app.cursors = new Map();
 		ACE.app.colors = [15, 1];
 		ACE.app.undoList = [];
@@ -207,8 +219,8 @@ ACE.app = {
 	snapshot() {
 		const app = ACE.app;
 		return {
-			chargens: app.project.chargens.slice(), palettes: app.project.palettes.slice(), anims: app.project.anims.slice(),
-			chargenNo: app.chargenNo, paletteNo: app.paletteNo, animNo: app.animNo, mode: app.mode, select: ACE.viewAnim.getSelect()
+			chargens: app.project.chargens.slice(), palettes: app.project.palettes.slice(), anims: app.project.anims.slice(), scenes: app.project.scenes.slice(),
+			chargenNo: app.chargenNo, paletteNo: app.paletteNo, animNo: app.animNo, sceneNo: app.sceneNo, mode: app.mode, select: ACE.viewAnim.getSelect()
 		};
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -219,10 +231,11 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	restore(shot) {
 		const app = ACE.app;
-		app.project = { chargens: shot.chargens, palettes: shot.palettes, anims: shot.anims };
+		app.project = { chargens: shot.chargens, palettes: shot.palettes, anims: shot.anims, scenes: shot.scenes };
 		app.chargenNo = shot.chargenNo;
 		app.paletteNo = shot.paletteNo;
 		app.animNo = shot.animNo;
+		app.sceneNo = shot.sceneNo;
 		app.mode = shot.mode;
 		ACE.viewAnim.setSelect(shot.select);
 	},
@@ -245,7 +258,8 @@ ACE.app = {
 		app.project = {
 			chargens: project.chargens.map((item) => (item === sheet) ? Object.assign({}, item, { dots: item.dots.slice(), banks: item.banks.slice() }) : item),
 			palettes: project.palettes.map((item) => (item === palette) ? { name: item.name, colors: item.colors.slice(), uses: item.uses.slice() } : item),
-			anims: project.anims.map((item) => structuredClone(item))
+			anims: project.anims.map((item) => structuredClone(item)),
+			scenes: project.scenes.map((item) => structuredClone(item))
 		};
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -321,7 +335,7 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	// select
 	// Desc		: 編集するものを切り替える
-	// Param	: 種類（'cg'、'pal'、'anm'）
+	// Param	: 種類（'cg'、'pal'、'anm'、'clpk'）
 	//			: 番号
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
@@ -336,7 +350,7 @@ ACE.app = {
 			const user = (app.mode === 'anim') ? app.anim() : app.sheet();
 			user.palette = app.palette().name;
 		}
-		else if ((kind === 'anm') || (app.mode === 'dot')) {
+		else if ((kind === 'anm') || ((kind === 'cg') && (app.mode === 'dot'))) {
 			app.followPalette(((kind === 'anm') ? app.anim() : app.sheet()).palette);
 		}
 		if (kind === 'anm') {
@@ -405,6 +419,9 @@ ACE.app = {
 				const from = ACE.app.palette();
 				list.push({ name: ACE.project.uniqueName(list, from.name), colors: from.colors.slice(), uses: from.uses.slice() });
 			}
+			else if (kind === 'clpk') {
+				list.push(ACE.project.createScene(ACE.project.uniqueName(list, 'シーン1')));
+			}
 			else {
 				list.push(ACE.project.createAnim(ACE.project.uniqueName(list, 'アニメ1'), ACE.app.palette().name));
 				ACE.viewAnim.reset();
@@ -437,6 +454,11 @@ ACE.app = {
 				for (const anim of project.anims) {
 					anim.palette = (anim.palette === from) ? item.name : anim.palette;
 				}
+				for (const scene of project.scenes) {
+					for (const entry of scene.entries) {
+						entry.palette = (entry.palette === from) ? item.name : entry.palette;
+					}
+				}
 			}
 		});
 	},
@@ -460,7 +482,8 @@ ACE.app = {
 				count += (part.chargen === name) ? 1 : 0;
 			});
 		}
-		const note = (count > 0) ? ('アニメーションの ' + count + ' 個の部品で使っています。その部品は、表示されなくなります。') : '';
+		const scenes = (kind === 'pal') ? ACE.app.project.scenes.filter((scene) => scene.entries.some((entry) => entry.palette === name)) : [];
+		const note = (scenes.length > 0) ? ('シーン「' + scenes.map((scene) => scene.name).join('」「') + '」で使っています。') : (count > 0) ? ('アニメーションの ' + count + ' 個の部品で使っています。その部品は、表示されなくなります。') : '';
 		if ((await ACE.app.ask('「' + name + '」を消しますか？ ' + note, ['消す', 'やめる'])) !== 0) {
 			return;
 		}
@@ -481,6 +504,10 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	async readItem(kind) {
 		const info = ACE.KINDS[kind];
+		if (kind === 'clpk') {
+			await ACE.app.readScene();
+			return;
+		}
 		const files = await ACE.host.openAll(info.title, info.extensions);
 		const extensionOf = (file) => file.name.toLowerCase().split('.').pop();
 		const baseOf = (file) => file.name.replace(/\.[^.]*$/, '');
@@ -509,6 +536,33 @@ ACE.app = {
 				const isBare = (kind === 'cg') && (cluts.length === 0) && (extensionOf(others[0]) !== 'cg');
 				ACE.app.message('「' + names.join('」「') + '」を読みました' + (isBare ? '。色は、今のパレットのままです（.clut も一緒に選ぶと、色も入ります）' : ''));
 			}
+		}
+		catch (error) {
+			ACE.app.message('読めませんでした: ' + error.message);
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// readScene
+	// Desc		: .clpk を読む。中の色は、新しいパレットにする
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	async readScene() {
+		const file = await ACE.host.open('シーン', ACE.KINDS.clpk.extensions);
+		if (!file) {
+			return;
+		}
+		try {
+			const sets = ACE.scene.decode(file.data);
+			ACE.app.edit(() => {
+				const project = ACE.app.project;
+				const made = ACE.scene.build(file.name.replace(/\.[^.]*$/, ''), sets, project.palettes);
+				made.scene.name = ACE.project.uniqueName(project.scenes, made.scene.name);
+				project.palettes.push(...made.palettes);
+				project.scenes.push(made.scene);
+				ACE.app.sceneNo = project.scenes.length - 1;
+			});
+			ACE.app.message('「' + ACE.app.scene().name + '」を読みました。色は、新しいパレットに入っています');
 		}
 		catch (error) {
 			ACE.app.message('読めませんでした: ' + error.message);
@@ -612,6 +666,15 @@ ACE.app = {
 			const data = (item.info.id === 'king') ? ACE.king.encode(item, extension === 'kcg')
 				: ((extension === 'rpic') ? ACE.rainbow.encode(item) : ACE.sup.encode(item));
 			await ACE.app.write(item.name + '.' + extension, info.title, extension, data);
+			return;
+		}
+		if (kind === 'clpk') {
+			try {
+				await ACE.app.write(item.name + '.clpk', info.title, 'clpk', ACE.scene.encode(item, ACE.app.project.palettes));
+			}
+			catch (error) {
+				ACE.app.message('書けませんでした: ' + error.message);
+			}
 			return;
 		}
 		if (kind === 'pal') {
