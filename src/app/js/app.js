@@ -19,7 +19,7 @@ ACE.KINDS = {
 
 ACE.app = {
 	project: null,
-	mode: 'dot',							// 'dot' か 'anim' か 'map'
+	mode: 'dot',							// 'dot'、'form'、'anim'、'map' のどれか
 	chargenNo: 0,							// 編集しているもの
 	paletteNo: 0,
 	animNo: 0,
@@ -144,6 +144,25 @@ ACE.app = {
 		return ACE.viewPalette.bankOf(ACE.app.colors[0]);
 	},
 	//--------------------------------------------------------------------------------------------------
+	// isAnimating
+	// Desc		: スプライトを組み立てる画面か。フォームとアニメーション
+	// Param	: 画面（省くと、今の画面）
+	// Return	: そうなら true
+	//--------------------------------------------------------------------------------------------------
+	isAnimating(mode = ACE.app.mode) {
+		return (mode === 'form') || (mode === 'anim');
+	},
+	//--------------------------------------------------------------------------------------------------
+	// resetAnim
+	// Desc		: フォームと動きの、選んでいるものを、最初に戻す
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	resetAnim() {
+		ACE.viewForm.reset();
+		ACE.viewAnim.reset();
+	},
+	//--------------------------------------------------------------------------------------------------
 	// refresh
 	// Desc		: 全部の部品を描き直す
 	// Param	: なし
@@ -236,7 +255,7 @@ ACE.app = {
 		ACE.app.path = path;
 		ACE.app.name = name;
 		ACE.app.followPalette(ACE.app.sheet().palette);
-		ACE.viewAnim.reset();
+		ACE.app.resetAnim();
 		ACE.app.setDirty(false);
 		ACE.app.refresh();
 	},
@@ -260,7 +279,8 @@ ACE.app = {
 		const app = ACE.app;
 		return {
 			chargens: app.project.chargens.slice(), palettes: app.project.palettes.slice(), anims: app.project.anims.slice(), scenes: app.project.scenes.slice(), maps: app.project.maps.slice(),
-			chargenNo: app.chargenNo, paletteNo: app.paletteNo, animNo: app.animNo, sceneNo: app.sceneNo, mapNo: app.mapNo, mode: app.mode, select: ACE.viewAnim.getSelect()
+			chargenNo: app.chargenNo, paletteNo: app.paletteNo, animNo: app.animNo, sceneNo: app.sceneNo, mapNo: app.mapNo, mode: app.mode,
+			formNo: ACE.viewForm.formNo, picked: ACE.viewForm.picked.slice(), motionNo: ACE.viewAnim.motionNo, frameNo: ACE.viewAnim.frameNo
 		};
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -278,7 +298,11 @@ ACE.app = {
 		app.sceneNo = shot.sceneNo;
 		app.mapNo = shot.mapNo;
 		app.mode = shot.mode;
-		ACE.viewAnim.setSelect(shot.select);
+		ACE.app.resetAnim();
+		ACE.viewForm.formNo = shot.formNo;
+		ACE.viewForm.picked = shot.picked;
+		ACE.viewAnim.motionNo = shot.motionNo;
+		ACE.viewAnim.frameNo = shot.frameNo;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// begin
@@ -356,8 +380,8 @@ ACE.app = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// setMode
-	// Desc		: ドット、アニメーション、マップを切り替える
-	// Param	: 'dot' か 'anim' か 'map'
+	// Desc		: ドット、フォーム、アニメーション、マップを切り替える
+	// Param	: 'dot'、'form'、'anim'、'map' のどれか
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	setMode(mode) {
@@ -368,13 +392,13 @@ ACE.app = {
 
 		// 動かすのは、スプライトだけ。ほかの面を開いていたら、スプライトに移る
 		const no = ACE.app.project.chargens.findIndex((item) => item.info.id === 'sprite');
-		if ((mode === 'anim') && (ACE.app.sheet().info.id !== 'sprite') && (no >= 0)) {
+		if (ACE.app.isAnimating(mode) && (ACE.app.sheet().info.id !== 'sprite') && (no >= 0)) {
 			ACE.app.chargenNo = no;
 		}
 		if (mode === 'map') {
 			ACE.app.followMap();
 		}
-		ACE.app.followPalette((mode === 'anim') ? ACE.app.anim().palette : ACE.app.sheet().palette);
+		ACE.app.followPalette(ACE.app.isAnimating(mode) ? ACE.app.anim().palette : ACE.app.sheet().palette);
 		ACE.viewAnim.stop();
 		ACE.app.refresh();
 	},
@@ -393,10 +417,10 @@ ACE.app = {
 		app[ACE.KINDS[kind].no] = no;
 		if (kind === 'pal') {
 			// 一緒に使うパレットとして、覚えておく。次に開いたときも、この組になる
-			const user = (app.mode === 'anim') ? app.anim() : app.sheet();
+			const user = app.isAnimating() ? app.anim() : app.sheet();
 			user.palette = app.palette().name;
 		}
-		else if ((kind === 'anm') || ((kind === 'cg') && (app.mode !== 'anim'))) {
+		else if ((kind === 'anm') || ((kind === 'cg') && !app.isAnimating())) {
 			app.followPalette(((kind === 'anm') ? app.anim() : app.sheet()).palette);
 		}
 		if ((kind === 'cg') && (app.mode === 'map') && ACE.map.isUsable(app.sheet().info)) {
@@ -407,7 +431,7 @@ ACE.app = {
 			app.followPalette(app.sheet().palette);
 		}
 		if (kind === 'anm') {
-			ACE.viewAnim.reset();
+			ACE.app.resetAnim();
 		}
 		app.refresh();
 	},
@@ -420,7 +444,7 @@ ACE.app = {
 	selectPlane(planeNo) {
 		const list = ACE.app.project.chargens;
 		const info = ACE.PLANES[planeNo];
-		if ((ACE.app.mode === 'anim') && (info.id !== 'sprite')) {
+		if (ACE.app.isAnimating() && (info.id !== 'sprite')) {
 			ACE.app.message('アニメーションに使えるのは、SUP SP だけです');
 			return;
 		}
@@ -485,7 +509,7 @@ ACE.app = {
 			}
 			else {
 				list.push(ACE.project.createAnim(ACE.project.uniqueName(list, 'アニメ1'), ACE.app.palette().name));
-				ACE.viewAnim.reset();
+				ACE.app.resetAnim();
 			}
 			ACE.app[ACE.KINDS[kind].no] = list.length - 1;
 		});
@@ -558,9 +582,9 @@ ACE.app = {
 			if (ACE.app.mode === 'map') {
 				ACE.app.followMap();
 			}
-			ACE.app.followPalette((ACE.app.mode === 'anim') ? ACE.app.anim().palette : ACE.app.sheet().palette);
+			ACE.app.followPalette(ACE.app.isAnimating() ? ACE.app.anim().palette : ACE.app.sheet().palette);
 			if (kind === 'anm') {
-				ACE.viewAnim.reset();
+				ACE.app.resetAnim();
 			}
 		});
 	},
@@ -714,7 +738,7 @@ ACE.app = {
 				ACE.app.followMap();
 			}
 			if (kind === 'anm') {
-				ACE.viewAnim.reset();
+				ACE.app.resetAnim();
 			}
 		});
 		return true;
@@ -889,8 +913,12 @@ ACE.app = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	flip(isX) {
+		if (ACE.app.mode === 'form') {
+			ACE.viewForm.flipParts(isX);
+			return;
+		}
 		if (ACE.app.mode === 'anim') {
-			ACE.viewAnim.flipPart(isX);
+			ACE.app.message('裏返すのは、フォームの画面です');
 			return;
 		}
 		const area = ACE.app.target();
@@ -1188,10 +1216,8 @@ ACE.app = {
 //--------------------------------------------------------------------------------------------------
 ACE.project.eachPart = (project, visit) => {
 	for (const anim of project.anims) {
-		for (const motion of anim.motions) {
-			for (const frame of motion.frames) {
-				frame.parts.forEach(visit);
-			}
+		for (const form of anim.forms) {
+			form.parts.forEach(visit);
 		}
 	}
 };

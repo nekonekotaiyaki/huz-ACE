@@ -170,15 +170,18 @@ canvas {
 	cursor: grab;
 	touch-action: none;
 }
-#frame-box {
+.stage-side {
 	display: flex;
 	flex-direction: column;
 	height: 482px;
 }
-#frame-box select, #frame-box input {
+.stage-side select, .stage-side input[type="text"] {
 	width: 92px;
 }
-#frame-tools {
+.stage-side input[type="number"] {
+	width: 52px;
+}
+.stage-bar {
 	grid-column: 1 / 3;
 }
 #parts {
@@ -197,7 +200,7 @@ canvas {
 	border-width: 0 0 1px;
 	border-radius: 0;
 }
-#frames {
+.thumbs {
 	display: flex;
 	flex-wrap: wrap;
 	align-content: flex-start;
@@ -436,4 +439,26 @@ body.grab #map {
 #zoom-bar button,
 #zoom-bar label {
 	flex: none;
+}
+#side .thumbs {
+	flex: none;
+	height: 142px;
+	margin-bottom: 6px;
+}
+.stage-bar input[type="number"] {
+	width: 52px;
+}
+.stage-bar button {
+	padding: 3px 7px;
+}
+.frame span {
+	overflow: hidden;
+	max-width: 100%;
+	white-space: nowrap;
+}
+#play-tools {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	white-space: nowrap;
 }

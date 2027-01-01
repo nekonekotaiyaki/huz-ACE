@@ -14,19 +14,21 @@ ACE.onKey = (event) => {
 	const app = ACE.app;
 	const key = event.key.toLowerCase();
 	const isAnim = (app.mode === 'anim');
+	const isForm = (app.mode === 'form');
+	const isDot = (app.mode === 'dot');
 	const isMap = (app.mode === 'map');
 	const isTyping = (event.target.tagName === 'INPUT') && ((event.target.type === 'text') || (event.target.type === 'number'));
 	if (ACE.$('ask').open || ACE.$('keys').open || ACE.$('scene').open) {
 		return;
 	}
-	if (/^f[1-7]$/.test(key)) {
+	if (/^f[1-8]$/.test(key)) {
 		const no = Number(key[1]);
 		event.preventDefault();
 		if (no <= 4) {
 			app.selectPlane(no - 1);
 		}
 		else {
-			app.setMode(['dot', 'anim', 'map'][no - 5]);
+			app.setMode(['dot', 'form', 'anim', 'map'][no - 5]);
 		}
 		return;
 	}
@@ -39,7 +41,10 @@ ACE.onKey = (event) => {
 				z: () => event.shiftKey ? app.step(app.redoList, app.undoList) : app.step(app.undoList, app.redoList),
 				y: () => app.step(app.redoList, app.undoList)
 			});
-			if (!isAnim && !isMap) {
+			if (isForm) {
+				Object.assign(commands, { c: ACE.viewForm.copyParts, v: ACE.viewForm.pasteParts, a: ACE.viewForm.pickAll });
+			}
+			if (isDot) {
 				Object.assign(commands, { c: app.copy, x: app.cut, v: app.paste, a: ACE.select.all, d: ACE.select.clear });
 			}
 		}
@@ -57,15 +62,15 @@ ACE.onKey = (event) => {
 	if (arrows[key]) {
 		const [dx, dy] = arrows[key];
 		event.preventDefault();
-		if (isAnim && ACE.viewAnim.part()) {
+		if (isAnim || (isForm && ACE.viewForm.part())) {
 			const step = event.shiftKey ? 8 : 1;
-			ACE.viewAnim.nudgePart(dx * step, dy * step);
+			(isAnim ? ACE.viewAnim : ACE.viewForm).nudge(dx * step, dy * step);
 		}
-		else if (!isMap && (app.tool === 'select') && (ACE.select.get() !== null)) {
+		else if (isDot && (app.tool === 'select') && (ACE.select.get() !== null)) {
 			const step = event.shiftKey ? 8 : 1;
 			ACE.select.nudge(dx * step, dy * step);
 		}
-		else if (event.shiftKey && !isAnim && !isMap) {
+		else if (event.shiftKey && isDot) {
 			app.shift(dx, dy);
 		}
 		else {
@@ -79,7 +84,7 @@ ACE.onKey = (event) => {
 	const zooms = { '+': 1, ';': 1, '=': 1, '-': -1 };		// 「;」と「=」は、Shift なしの「+」
 	if (zooms[key]) {
 		event.preventDefault();
-		(isAnim ? ACE.viewAnim : (isMap ? ACE.viewMap : ACE.viewZoom)).zoomBy(zooms[key], null);
+		(app.isAnimating() ? ACE.stage : (isMap ? ACE.viewMap : ACE.viewZoom)).zoomBy(zooms[key], null);
 		return;
 	}
 	if ((key === ' ') && !isAnim) {
@@ -95,7 +100,9 @@ ACE.onKey = (event) => {
 		Object.assign(common, { h: () => app.flip(true), v: () => app.flip(false) });
 	}
 	const commands = Object.assign(common, isAnim ? {
-		a: ACE.viewAnim.addPart, n: ACE.viewAnim.addFrame, ' ': ACE.viewAnim.togglePlay, delete: ACE.viewAnim.deletePart
+		n: ACE.viewAnim.addFrame, ' ': ACE.viewAnim.togglePlay, delete: ACE.viewAnim.deleteFrame
+	} : isForm ? {
+		a: ACE.viewForm.addPart, n: ACE.viewForm.addForm, delete: ACE.viewForm.deleteParts
 	} : isMap ? {
 		b: () => ACE.viewMap.setTool('put'), g: () => ACE.viewMap.setTool('fill'), p: () => ACE.viewMap.setTool('bank'),
 		e: () => ACE.viewMap.setTool('clear'), i: () => ACE.viewMap.setTool('pick')
@@ -127,7 +134,7 @@ ACE.start = () => {
 		ACE.$('tabs').append(button);
 	});
 	const commands = {
-		'mode-dot': () => app.setMode('dot'), 'mode-anim': () => app.setMode('anim'), 'mode-map': () => app.setMode('map'),
+		'mode-dot': () => app.setMode('dot'), 'mode-form': () => app.setMode('form'), 'mode-anim': () => app.setMode('anim'), 'mode-map': () => app.setMode('map'),
 		new: app.create, open: app.open, save: () => app.save(false), 'save-as': () => app.save(true), sample: app.openSample,
 		import: app.importImage, export: app.exportImage,
 		undo: () => app.step(app.undoList, app.redoList), redo: () => app.step(app.redoList, app.undoList),
@@ -152,7 +159,7 @@ ACE.start = () => {
 		}
 	});
 	app.project = ACE.project.create();
-	for (const view of [ACE.viewData, ACE.viewSheet, ACE.viewZoom, ACE.viewPalette, ACE.viewAnim, ACE.viewScene, ACE.viewMap]) {
+	for (const view of [ACE.viewData, ACE.viewSheet, ACE.viewZoom, ACE.viewPalette, ACE.stage, ACE.viewForm, ACE.viewAnim, ACE.viewScene, ACE.viewMap]) {
 		view.init();
 		app.views.push(view);
 	}

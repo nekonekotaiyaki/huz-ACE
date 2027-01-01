@@ -4,7 +4,8 @@
 //			: 5種類のデータは、別々に持つ。1つずつのファイルにも、まとめて1つのファイルにもできる
 //			: - キャラジェネ（.ssg .scg .kpic .kcg .rpic）: 点の並び。面ごとに、何枚でも。16色の面は、マスごとに、どのパレットを使うかも持つ
 //			: - パレット（.pal）: 256色。16色の面では、16色ずつ16本に分けて、スプライトと BG で分け合う
-//			: - アニメーション（.anm）: キャラジェネの一部を、部品として重ねて、1コマにする。絵は持たず、名前で指す
+//			: - アニメーション（.anm）: フォームと、動き。絵は持たず、キャラジェネを名前で指す
+//			:   フォームは、キャラジェネの一部を、部品として重ねた、1つのポーズ。動きは、フォームの番号を並べたもの
 //			: - シーン（.clpk）: どのパレットを、実機の 512 色のどこへ送るか。色は持たず、名前で指す
 //			: - マップ（.tmap）: キャラジェネの 8x8 を並べたもの。HuC6270 と KING の BAT の形
 //--------------------------------------------------------------------------------------------------
@@ -24,7 +25,7 @@ ACE.CELL = 8;
 ACE.BANK = 16;							// 1本のパレットの色の数
 ACE.COLOR_MAX = 256;
 ACE.FORMAT = 'huz-ace';					// まとめたファイル。1つずつなら、後ろに -cg、-pal、-anm が付く
-ACE.FORMAT_VERSION = 4;
+ACE.FORMAT_VERSION = 5;
 
 ACE.project = {
 	//--------------------------------------------------------------------------------------------------
@@ -156,7 +157,7 @@ ACE.project = {
 	// Return	: アニメーション
 	//--------------------------------------------------------------------------------------------------
 	createAnim(name, palette) {
-		return { name: name, palette: palette, motions: [ACE.project.createMotion('動き1')] };
+		return { name: name, palette: palette, forms: [{ name: 'フォーム1', parts: [] }], motions: [ACE.project.createMotion('動き1')] };
 	},
 	//--------------------------------------------------------------------------------------------------
 	// createScene
@@ -194,12 +195,12 @@ ACE.project = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// createMotion
-	// Desc		: 空の動きを作る。コマが1つ、入っている
+	// Desc		: 動きを作る。最初のフォームのコマが1つ、入っている。loop は、繰り返す回数。0 なら、ずっと
 	// Param	: 名前
 	// Return	: 動き
 	//--------------------------------------------------------------------------------------------------
 	createMotion(name) {
-		return { name: name, frames: [{ time: 8, parts: [] }] };
+		return { name: name, loop: 0, frames: [{ time: 8, form: 0, dx: 0, dy: 0 }] };
 	},
 	//--------------------------------------------------------------------------------------------------
 	// find
@@ -373,7 +374,7 @@ ACE.project = {
 		if (kind === 'tmap') {
 			return { name: item.name, chargen: item.chargen, w: item.w, h: item.h, cells: ACE.project.pack(ACE.map.toBytes(item.cells)) };
 		}
-		return { name: item.name, palette: item.palette, motions: item.motions };
+		return { name: item.name, palette: item.palette, forms: item.forms, motions: item.motions };
 	},
 	//--------------------------------------------------------------------------------------------------
 	// fromData
@@ -419,26 +420,97 @@ ACE.project = {
 			map.cells = ACE.map.fromBytes(ACE.project.unpack(data.cells, data.w * data.h * 2));
 			return map;
 		}
+		const source = Array.isArray(data.forms) ? data : ACE.project.makeForms(data);
 		const anim = ACE.project.createAnim(name, String(data.palette || ''));
-		const motions = (data.motions || []).map((motion) => ({
+		const forms = source.forms.map((form) => ({
+			name: String(form.name),
+			parts: form.parts.map((part) => {
+				const w = number(part.w, ACE.CELL, 256);
+				const h = number(part.h, ACE.CELL, 512);
+				return {
+					chargen: String(part.chargen), x: number(part.x, 0, 256 - w), y: number(part.y, 0, 512 - h), w: w, h: h,
+					dx: number(part.dx, -512, 512), dy: number(part.dy, -512, 512),
+					flipX: !!part.flipX, flipY: !!part.flipY, bank: number(part.bank, -1, 15)
+				};
+			})
+		}));
+		if (forms.length > 0) {
+			anim.forms = forms;
+		}
+		const motions = (source.motions || []).map((motion) => ({
 			name: String(motion.name),
+			loop: number(motion.loop, 0, 999),
 			frames: motion.frames.map((frame) => ({
-				time: number(frame.time, 1, 999),
-				parts: frame.parts.map((part) => {
-					const w = number(part.w, ACE.CELL, 256);
-					const h = number(part.h, ACE.CELL, 512);
-					return {
-						chargen: String(part.chargen), x: number(part.x, 0, 256 - w), y: number(part.y, 0, 512 - h), w: w, h: h,
-						dx: number(part.dx, -512, 512), dy: number(part.dy, -512, 512),
-						flipX: !!part.flipX, flipY: !!part.flipY, bank: number(part.bank, -1, 15)
-					};
-				})
+				time: number(frame.time, 1, 999), form: number(frame.form, 0, anim.forms.length - 1),
+				dx: number(frame.dx, -512, 512), dy: number(frame.dy, -512, 512)
 			}))
 		})).filter((motion) => motion.frames.length > 0);
 		if (motions.length > 0) {
 			anim.motions = motions;
 		}
 		return anim;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// makeForms
+	// Desc		: フォームのなかった頃の、コマが部品を直接持つ形を、フォームと動きに分ける。同じポーズは、1つにまとめる
+	//			: 場所だけが違うポーズも同じものとして、違いは、コマのずらす量にする
+	// Param	: 読んだもの（変えない）
+	// Return	: { forms, motions }
+	//--------------------------------------------------------------------------------------------------
+	makeForms(data) {
+		const forms = [];
+		const known = new Map();				// ポーズの中身 → フォームの番号
+		const motions = (data.motions || []).map((motion) => ({
+			name: motion.name, loop: 0,
+			frames: motion.frames.map((frame, i) => {
+				const [x, y] = (frame.parts.length > 0) ? [frame.parts[0].dx, frame.parts[0].dy] : [0, 0];
+				const key = JSON.stringify(frame.parts.map((part) => [
+					part.chargen, part.x, part.y, part.w, part.h, part.dx - x, part.dy - y, !!part.flipX, !!part.flipY, part.bank
+				]));
+				if (!known.has(key)) {
+					known.set(key, forms.length);
+					forms.push({ name: ACE.project.uniqueName(forms, motion.name + '-' + (i + 1)), parts: frame.parts });
+				}
+				const no = known.get(key);
+				const base = (frame.parts.length > 0) ? forms[no].parts[0] : { dx: 0, dy: 0 };
+				return { time: frame.time, form: no, dx: x - base.dx, dy: y - base.dy };
+			})
+		}));
+		return { forms: forms, motions: motions };
+	},
+	//--------------------------------------------------------------------------------------------------
+	// eachFrame
+	// Desc		: アニメーションの、全部のコマを渡す
+	// Param	: アニメーション
+	//			: 1つごとに呼ぶ関数（コマ）
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	eachFrame(anim, visit) {
+		for (const motion of anim.motions) {
+			motion.frames.forEach(visit);
+		}
+	},
+	//--------------------------------------------------------------------------------------------------
+	// deleteForm
+	// Desc		: フォームを消す。使っているコマも消して、番号を詰める。空になったら、空のものを1つ入れる
+	// Param	: アニメーション
+	//			: フォームの番号
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	deleteForm(anim, no) {
+		anim.forms.splice(no, 1);
+		if (anim.forms.length === 0) {
+			anim.forms.push({ name: 'フォーム1', parts: [] });
+		}
+		for (const motion of anim.motions) {
+			motion.frames = motion.frames.filter((frame) => frame.form !== no);
+			if (motion.frames.length === 0) {
+				motion.frames = ACE.project.createMotion('').frames;
+			}
+		}
+		ACE.project.eachFrame(anim, (frame) => {
+			frame.form -= (frame.form > no) ? 1 : 0;
+		});
 	},
 	//--------------------------------------------------------------------------------------------------
 	// itemToText
