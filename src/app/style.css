@@ -400,3 +400,18 @@ dialog::backdrop {
 #scene select {
 	width: 150px;
 }
+#map-scroll {
+	width: 614px;
+	height: 474px;
+	overflow: scroll;
+	border: 1px solid var(--line);
+	background: #0c0f1e;
+}
+#map {
+	cursor: crosshair;
+	touch-action: none;
+}
+#map-box .info {
+	gap: 10px;
+	width: 614px;
+}

@@ -37,7 +37,9 @@ ACE.viewPalette = {
 				return;
 			}
 			if (x > 15) {
-				ACE.viewPalette.nextUse(y);
+				if (ACE.viewPalette.size() === ACE.BANK) {
+					ACE.viewPalette.nextUse(y);
+				}
 			}
 			else if (x < 0) {
 				ACE.viewPalette.pick(y * 16 + (ACE.app.color()[0] & 15), false);	// 番号を押したら、色の位置はそのままで、行だけ変える
@@ -166,7 +168,7 @@ ACE.viewPalette = {
 	// Return	: 同じなら true
 	//--------------------------------------------------------------------------------------------------
 	isSameBank(a, b) {
-		return !ACE.viewPalette.isBanked() || ((a >> 4) === (b >> 4));
+		return ACE.viewPalette.bankOf(a) === ACE.viewPalette.bankOf(b);
 	},
 	//--------------------------------------------------------------------------------------------------
 	// arrange
@@ -276,8 +278,9 @@ ACE.viewPalette = {
 	range() {
 		const [a, b] = ACE.app.color();
 		const isAll = (ACE.$('sort-range').value === 'all');
-		const low = isAll ? (a & 0xf0) : Math.min(a, b);
-		const high = isAll ? ((a & 0xf0) + 15) : Math.max(a, b);
+		const count = Math.min(ACE.BANK, ACE.viewPalette.size());
+		const low = isAll ? (a - a % count) : Math.min(a, b);
+		const high = isAll ? (low + count - 1) : Math.max(a, b);
 		if (!isAll && !ACE.viewPalette.isSameBank(a, b)) {
 			return [];
 		}
@@ -403,7 +406,7 @@ ACE.viewPalette = {
 	// Return	: 「パレット 1 の 5番」など
 	//--------------------------------------------------------------------------------------------------
 	nameOf(no) {
-		return ACE.viewPalette.isBanked() ? ('パレット ' + (no >> 4) + ' の ' + (no & 15) + ' 番') : (no + ' 番');
+		return ACE.viewPalette.isBanked() ? ('パレット ' + ACE.viewPalette.bankOf(no) + ' の ' + (no % ACE.viewPalette.size()) + ' 番') : (no + ' 番');
 	},
 	//--------------------------------------------------------------------------------------------------
 	// isClear
@@ -412,7 +415,7 @@ ACE.viewPalette = {
 	// Return	: 透明なら true
 	//--------------------------------------------------------------------------------------------------
 	isClear(no) {
-		return (ACE.viewPalette.isBanked() ? (no & 15) : no) === 0;
+		return (no % ACE.viewPalette.size()) === 0;
 	},
 	//--------------------------------------------------------------------------------------------------
 	// count
@@ -421,11 +424,32 @@ ACE.viewPalette = {
 	// Return	: 数
 	//--------------------------------------------------------------------------------------------------
 	count() {
-		return (ACE.viewPalette.isBanked()) ? ACE.COLOR_MAX : ACE.app.sheet().info.colors;
+		return ACE.viewPalette.isBanked() ? (ACE.viewPalette.size() * 16) : ACE.app.sheet().info.colors;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// size
+	// Desc		: 1本のパレットの色の数。分けて使わない面なら、全部で1本
+	// Param	: なし
+	// Return	: 数
+	//--------------------------------------------------------------------------------------------------
+	size() {
+		if (!ACE.viewPalette.isBanked()) {
+			return ACE.COLOR_MAX;
+		}
+		return (ACE.app.mode === 'anim') ? ACE.BANK : ACE.app.sheet().info.colors;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// bankOf
+	// Desc		: その色が、何本目のパレットにあるか
+	// Param	: 番号
+	// Return	: 何本目か
+	//--------------------------------------------------------------------------------------------------
+	bankOf(no) {
+		return Math.floor(no / ACE.viewPalette.size());
 	},
 	//--------------------------------------------------------------------------------------------------
 	// isBanked
-	// Desc		: 16色ずつに分けて使うパレットか。アニメーションでは、いつもそう
+	// Desc		: 16本に分けて使うパレットか。アニメーションでは、いつもそう
 	// Param	: なし
 	// Return	: そうなら true
 	//--------------------------------------------------------------------------------------------------
@@ -468,6 +492,7 @@ ACE.viewPalette = {
 		const isBanked = ACE.viewPalette.isBanked();
 		const [now, spare] = ACE.app.color();
 		const count = ACE.viewPalette.count();
+		const isWhole = isBanked && (ACE.viewPalette.size() === ACE.BANK);		// 1行が、ちょうど1本
 		const canvas = ACE.$('palette');
 		const s = ACE.PALETTE_CELL;
 		const left = ACE.PALETTE_LABEL_W;
@@ -481,12 +506,12 @@ ACE.viewPalette = {
 			g.fillStyle = isNow ? '#ffd35a' : '#1b2036';
 			g.fillRect(0, y * s, left - 2, s - 1);
 			g.fillStyle = isNow ? '#1b1605' : '#98a1c4';
-			g.fillText(isBanked ? y : (y * 16), 2, y * s + s / 2, left - 4);
+			g.fillText(isWhole ? y : (y * 16), 2, y * s + s / 2, left - 4);
 			for (let x = 0; x < Math.min(16, count); x++) {
 				g.fillStyle = ACE.color.css(colors[y * 16 + x]);
 				g.fillRect(left + x * s, y * s, s - 1, s - 1);
 			}
-			if (isBanked) {
+			if (isWhole) {
 				const use = ACE.app.palette().uses[y];
 				g.fillStyle = (use === 'sprite') ? '#a3562f' : ((use === 'bg') ? '#2f6a8a' : '#1b2036');
 				g.fillRect(left + 16 * s + 2, y * s, ACE.USE_W - 2, s - 1);
@@ -512,7 +537,7 @@ ACE.viewPalette = {
 		const isBanked = ACE.viewPalette.isBanked();
 		const [now, spare] = ACE.app.color();
 		const first = now & 0xf0;
-		ACE.$('row-title').textContent = isBanked ? ('パレット ' + (now >> 4)) : (first + '〜' + (first + Math.min(16, ACE.viewPalette.count()) - 1) + ' 番');
+		ACE.$('row-title').textContent = isBanked ? ('パレット ' + ACE.viewPalette.bankOf(now)) : (first + '〜' + (first + Math.min(16, ACE.viewPalette.count()) - 1) + ' 番');
 		Array.from(ACE.$('row').children).forEach((button, i) => {
 			const no = first + i;
 			button.hidden = (no >= ACE.viewPalette.count());
@@ -523,7 +548,7 @@ ACE.viewPalette = {
 			button.title = ACE.viewPalette.nameOf(no) + (isClear ? '（透明）' : '');
 			button.firstChild.className = isClear ? 'clear' : '';
 			button.firstChild.style.background = isClear ? '' : ACE.color.css(colors[no]);
-			button.lastChild.textContent = isClear ? '透明' : (isBanked ? i : no);
+			button.lastChild.textContent = isClear ? '透明' : (isBanked ? (no % ACE.viewPalette.size()) : no);
 		});
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -554,7 +579,7 @@ ACE.viewPalette = {
 		const view = ACE.viewPalette;
 		const [now, spare] = ACE.app.color();
 		const isSame = view.isSameBank(now, spare);
-		const label = (no) => (view.isBanked() ? (isSame ? '' : ((no >> 4) + ' の ')) + (no & 15) : no) + '番';
+		const label = (no) => (view.isBanked() ? (isSame ? '' : (view.bankOf(no) + ' の ')) + (no % view.size()) : no) + '番';
 		const low = Math.min(now, spare);
 		const high = Math.max(now, spare);
 		const isAll = (ACE.$('sort-range').value === 'all');
@@ -612,7 +637,7 @@ ACE.viewPalette = {
 		view.drawPair();
 		ACE.$('bank-paste').disabled = (view.bankClip === null);
 		ACE.$('color-hex').textContent = '0x' + color.toString(16).toUpperCase().padStart(4, '0');
-		ACE.$('tool-color-info').textContent = view.isBanked() ? ((now >> 4) + ' の ' + (now & 15) + ' 番') : (now + ' 番');
+		ACE.$('tool-color-info').textContent = view.isBanked() ? (view.bankOf(now) + ' の ' + (now % view.size()) + ' 番') : (now + ' 番');
 		ACE.$('color-warn').textContent = view.isClear(now) ? 'この番号は透明です。打つと、消えます。色は、1番から使います'
 			: (ACE.color.isClipped(color) ? '画面に出せない色です。色合いが変わって見えます' : '');
 		ACE.$('assign').disabled = !view.isBanked() || (ACE.app.mode !== 'dot');

@@ -7,16 +7,17 @@ The **character editor** of the Huz Project. Draw graphics for the HuC62 chipset
 [日本語](README_jp.md)
 
 ## Features
-There are four kinds of data, kept apart from each other.
+There are five kinds of data, kept apart from each other.
 
 | Data | Contents | Single file |
 |---|---|---|
 | Character generator | Dots. Any number of sheets for each plane. SUP sheets are 256×256, made of four 128×128 blocks | `.ssg` (SUP SP), `.scg` (SUP BG), `.kpic` (KING internal dot), `.kcg` (KING external block), `.rpic` (RAINBOW) |
 | Palette | 256 colors. 16-color planes use it as 16 rows of 16, shared by sprites and BG | `.clut`, or `.pal` to keep the row labels |
 | Animation | Cells, each made by layering parts of character generators, and their order | `.anm` |
+| Map | 8×8 characters laid out as a BAT, for SUP BG and KING external blocks | `.tmap` |
 | Scene | Which colors of which palette go where in the 512 colors of the real machine. Overlapping entries are for swapping | `.clpk` |
 
-All of these except `.pal`, `.anm` and `.clpk` are the same formats that `imageconv` of huz-c62tool makes. Pick a picture and its `.clut` together to load both, edit the colors, then write them back. Pictures without a palette (KING 64K and 16M colors, RAINBOW DCT) are not supported.
+All of these except `.pal`, `.anm`, `.clpk` and `.tmap` are the same formats that `imageconv` of huz-c62tool makes. Pick a picture and its `.clut` together to load both, edit the colors, then write them back. Pictures without a palette (KING 64K and 16M colors, RAINBOW DCT) are not supported.
 
 Without the 16-byte header, `.ssg` and `.scg` can be sent to VRAM as they are. They carry no palette row numbers, since those belong to the BAT and the sprite table.
 
@@ -36,11 +37,25 @@ All numbers are little endian.
 
 With huz-c62sdk, each entry can be passed as it is to `nt_write_palette(destination, colors, count)`.
 
+### `.tmap` (map)
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 1 | Type, 29 |
+| 1 | 1 | 0 |
+| 2 | 2 | Bytes after the header |
+| 4 | 2 | Width in cells |
+| 6 | 2 | Height in cells |
+| 8 | 8 | 0 |
+| 16 | 2 × cells | Left to right, top to bottom. Upper 4 bits are the palette number, lower 12 bits the character number |
+
+Character numbers count from the top of the character generator. An application adds the number of the place it loaded the characters at, then sends the words to the BAT.
+
 "Save" (保存) puts everything in one `.ace` file. Single files are read and written with the buttons on the right.
 
-- **Planes** (F1–F4): SUP SP (HuC6270 sprites) and SUP BG (both 16 colors × 16, or 256 × 1), KING (4, 16 × 16, or 256 colors), RAINBOW (16, 32, 64, or 128 colors)
+- **Planes** (F1–F4): SUP SP (HuC6270 sprites) and SUP BG (both 16 colors × 16, or 256 × 1), KING (4 × 16, 16 × 16, or 256 colors), RAINBOW (16, 32, 64, or 128 colors)
 - **Dot mode** (F5): move the frame on the sheet to choose what to edit. Left click draws, right click picks a color (or erases, if you prefer). Lines, boxes, ellipses, fill, color replacement, flip, rotate, 1-dot shift
 - **Animation mode** (F6): place the frame contents as parts and layer them. Each part has its position, flips, palette row and order. Changing the row cell by cell makes a palette animation
+- **Map mode** (F7): stamp the frame contents to lay out characters. Right click picks up what is there. "全部を並べる" lays out the whole sheet as it looks
 - **Palette:** the selected row is shown large, with numbers. Make a color with the Y, U and V sliders, or from RGB. Click two colors in a row to swap their places, make a gradient between them, or sort the range by brightness or hue. Dots can be renumbered along, so that the picture keeps its look. Each row can be labeled for SP or BG
 - **Images:** import PNG and others with color reduction, into all 256 colors or just a part such as 64, so that several characters can share one palette, and export PNG
 - If you close without saving, the next start resumes where you left off

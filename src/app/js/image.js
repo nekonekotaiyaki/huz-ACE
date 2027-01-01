@@ -113,7 +113,7 @@ ACE.image = {
 			for (let x = 0; x < area.w; x++) {
 				const dot = sheet.dots[(area.y + y) * sheet.info.w + area.x + x];
 				if (dot !== 0) {
-					const color = rgb[isForced ? (bank * ACE.BANK + dot) : ACE.project.colorAt(sheet, area.x + x, area.y + y)];
+					const color = rgb[isForced ? (bank * sheet.info.colors + dot) : ACE.project.colorAt(sheet, area.x + x, area.y + y)];
 					const at = (y * area.w + x) * 4;
 					image.data[at] = color[0];
 					image.data[at + 1] = color[1];

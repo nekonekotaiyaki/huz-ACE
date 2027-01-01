@@ -98,13 +98,13 @@ ACE.viewZoom = {
 	//--------------------------------------------------------------------------------------------------
 	prepareBank(px, py) {
 		const sheet = ACE.app.sheet();
-		const bank = ACE.app.color()[0] >> 4;
+		const bank = ACE.app.bank();
 		if (!ACE.project.isBanked(sheet.info) || (ACE.viewZoom.paints === 0) || (ACE.project.bankAt(sheet, px, py) === bank)) {
 			return;
 		}
 		const unit = sheet.info.unit;
 		const cell = { x: Math.floor(px / unit) * unit, y: Math.floor(py / unit) * unit, w: unit, h: unit };
-		const use = ACE.app.palette().uses[bank];
+		const use = (sheet.info.colors === ACE.BANK) ? ACE.app.palette().uses[bank] : '';
 		if (ACE.project.isEmpty(sheet, cell)) {
 			ACE.project.setBank(sheet, cell, bank);
 			if ((use !== '') && (use !== sheet.info.id)) {

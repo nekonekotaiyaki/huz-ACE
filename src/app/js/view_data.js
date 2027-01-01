@@ -1,6 +1,6 @@
 //--------------------------------------------------------------------------------------------------
 // File		: view_data.js
-// Desc		: データの一覧。キャラジェネ、パレット、アニメーション、シーンを、選ぶ、足す、名前を変える、消す、1つずつ読み書きする
+// Desc		: データの一覧。キャラジェネ、パレット、アニメーション、シーン、マップを、選ぶ、足す、名前を変える、消す、1つずつ読み書きする
 //--------------------------------------------------------------------------------------------------
 'use strict';
 
@@ -47,6 +47,12 @@ ACE.viewData = {
 				colors.onchange = () => ACE.app.setSheetColors(Number(colors.value));
 				bar('色数', colors);
 			}
+			if (kind === 'tmap') {
+				const size = document.createElement('select');
+				size.id = 'map-size';
+				size.setAttribute('aria-label', 'マップの大きさ');
+				bar('大きさ', size);
+			}
 			if (kind === 'clpk') {
 				const open = button('色の送り先…', 'どのパレットを、実機の 512 色のどこへ送るかを決める', null);
 				open.id = 'scene-open';
@@ -74,13 +80,16 @@ ACE.viewData = {
 		}
 		const sheetInfo = ACE.app.sheet().info;
 		ACE.$('sheet-colors').replaceChildren(...sheetInfo.choices.map((n) =>
-			new Option(((n === 16) && (sheetInfo.id !== 'rainbow')) ? '16色 × 16本' : (n + '色 × 1本'), n, false, n === sheetInfo.colors)));
+			new Option(((n <= 16) && (sheetInfo.id !== 'rainbow')) ? (n + '色 × 16本') : (n + '色 × 1本'), n, false, n === sheetInfo.colors)));
 		ACE.$('sheet-colors').disabled = (sheetInfo.choices.length < 2);
 		ACE.$('mode-dot').classList.toggle('on', ACE.app.mode === 'dot');
 		ACE.$('mode-anim').classList.toggle('on', ACE.app.mode === 'anim');
 		ACE.$('anim-tools').hidden = (ACE.app.mode !== 'anim');
 		ACE.$('dot-tools').hidden = (ACE.app.mode !== 'dot');
 		ACE.$('part-box').hidden = (ACE.app.mode !== 'anim');
-		ACE.$('data-clpk').hidden = (ACE.app.mode === 'anim');
+		ACE.$('data-clpk').hidden = (ACE.app.mode !== 'dot');
+		ACE.$('data-anm').hidden = (ACE.app.mode === 'map');
+		ACE.$('data-tmap').hidden = (ACE.app.mode !== 'map');
+		ACE.$('mode-map').classList.toggle('on', ACE.app.mode === 'map');
 	}
 };

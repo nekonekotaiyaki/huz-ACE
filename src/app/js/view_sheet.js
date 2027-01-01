@@ -108,7 +108,8 @@ ACE.viewSheet = {
 		}
 		document.querySelectorAll('#tabs button').forEach((button, no) => {
 			button.classList.toggle('on', ACE.PLANES[no].id === info.id);
-			button.disabled = (ACE.app.mode === 'anim') && (ACE.PLANES[no].id !== 'sprite');
+			button.disabled = ((ACE.app.mode === 'anim') && (ACE.PLANES[no].id !== 'sprite')) ||
+				((ACE.app.mode === 'map') && !ACE.map.isUsable(ACE.PLANES[no]));
 		});
 		let text = info.chip + '　' + info.w + '×' + info.h + '　' + info.colors + '色　（' + area.x + ', ' + area.y + '）';
 		if (info.chip === 'HuC6270') {

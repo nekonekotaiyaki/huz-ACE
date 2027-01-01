@@ -8,21 +8,23 @@ ACE.UNDO_MAX = 200;
 ACE.STORE_KEY = 'huz-ace';				// 閉じても続きから始められるように、ブラウザの中に控えておく場所
 ACE.$ = (id) => document.getElementById(id);
 
-// 4種類のデータの、扱いの違い
+// 5種類のデータの、扱いの違い
 ACE.KINDS = {
 	cg: { list: 'chargens', no: 'chargenNo', title: 'キャラジェネ', extensions: ['ssg', 'scg', 'kpic', 'kcg', 'rpic', 'cg', 'clut'] },
 	pal: { list: 'palettes', no: 'paletteNo', title: 'パレット', extensions: ['clut', 'pal'] },
 	anm: { list: 'anims', no: 'animNo', title: 'アニメーション', extensions: ['anm'] },
-	clpk: { list: 'scenes', no: 'sceneNo', title: 'シーン', extensions: ['clpk'] }
+	clpk: { list: 'scenes', no: 'sceneNo', title: 'シーン', extensions: ['clpk'] },
+	tmap: { list: 'maps', no: 'mapNo', title: 'マップ', extensions: ['tmap'] }
 };
 
 ACE.app = {
 	project: null,
-	mode: 'dot',							// 'dot' か 'anim'
+	mode: 'dot',							// 'dot' か 'anim' か 'map'
 	chargenNo: 0,							// 編集しているもの
 	paletteNo: 0,
 	animNo: 0,
 	sceneNo: 0,
+	mapNo: 0,
 	cursors: new Map(),						// キャラジェネごとの、枠（名前で引く）
 	colors: [15, 1],						// 選んでいる色と、2色目（0〜255）
 	tool: 'pen',
@@ -74,6 +76,27 @@ ACE.app = {
 		return ACE.app.project.scenes[ACE.app.sceneNo];
 	},
 	//--------------------------------------------------------------------------------------------------
+	// map
+	// Desc		: 編集しているマップ
+	// Param	: なし
+	// Return	: マップ
+	//--------------------------------------------------------------------------------------------------
+	map() {
+		return ACE.app.project.maps[ACE.app.mapNo];
+	},
+	//--------------------------------------------------------------------------------------------------
+	// followMap
+	// Desc		: マップの使うキャラジェネに切り替える。なければ、使える面のものを探す
+	// Param	: なし
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	followMap() {
+		const list = ACE.app.project.chargens;
+		let no = list.findIndex((item) => (item.name === ACE.app.map().chargen) && ACE.map.isUsable(item.info));
+		no = (no >= 0) ? no : list.findIndex((item) => ACE.map.isUsable(item.info));
+		ACE.app.chargenNo = (no >= 0) ? no : ACE.app.chargenNo;
+	},
+	//--------------------------------------------------------------------------------------------------
 	// cursor
 	// Desc		: 編集する範囲
 	// Param	: なし
@@ -103,6 +126,15 @@ ACE.app = {
 		return ACE.app.colors;
 	},
 	//--------------------------------------------------------------------------------------------------
+	// bank
+	// Desc		: 選んでいる色が、何本目のパレットにあるか。分けて使わない面なら 0
+	// Param	: なし
+	// Return	: 何本目か
+	//--------------------------------------------------------------------------------------------------
+	bank() {
+		return ACE.viewPalette.bankOf(ACE.app.colors[0]);
+	},
+	//--------------------------------------------------------------------------------------------------
 	// refresh
 	// Desc		: 全部の部品を描き直す
 	// Param	: なし
@@ -110,9 +142,7 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	refresh() {
 		// 色数の少ない面では、その中の色だけを選べる
-		if (!ACE.viewPalette.isBanked()) {
-			ACE.app.colors = ACE.app.colors.map((no) => no & (ACE.app.sheet().info.colors - 1));
-		}
+		ACE.app.colors = ACE.app.colors.map((no) => no % ACE.viewPalette.count());
 		for (const view of ACE.app.views) {
 			view.refresh();
 		}
@@ -188,6 +218,7 @@ ACE.app = {
 		ACE.app.chargenNo = 0;
 		ACE.app.animNo = 0;
 		ACE.app.sceneNo = 0;
+		ACE.app.mapNo = 0;
 		ACE.app.cursors = new Map();
 		ACE.app.colors = [15, 1];
 		ACE.app.undoList = [];
@@ -219,8 +250,8 @@ ACE.app = {
 	snapshot() {
 		const app = ACE.app;
 		return {
-			chargens: app.project.chargens.slice(), palettes: app.project.palettes.slice(), anims: app.project.anims.slice(), scenes: app.project.scenes.slice(),
-			chargenNo: app.chargenNo, paletteNo: app.paletteNo, animNo: app.animNo, sceneNo: app.sceneNo, mode: app.mode, select: ACE.viewAnim.getSelect()
+			chargens: app.project.chargens.slice(), palettes: app.project.palettes.slice(), anims: app.project.anims.slice(), scenes: app.project.scenes.slice(), maps: app.project.maps.slice(),
+			chargenNo: app.chargenNo, paletteNo: app.paletteNo, animNo: app.animNo, sceneNo: app.sceneNo, mapNo: app.mapNo, mode: app.mode, select: ACE.viewAnim.getSelect()
 		};
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -231,11 +262,12 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	restore(shot) {
 		const app = ACE.app;
-		app.project = { chargens: shot.chargens, palettes: shot.palettes, anims: shot.anims, scenes: shot.scenes };
+		app.project = { chargens: shot.chargens, palettes: shot.palettes, anims: shot.anims, scenes: shot.scenes, maps: shot.maps };
 		app.chargenNo = shot.chargenNo;
 		app.paletteNo = shot.paletteNo;
 		app.animNo = shot.animNo;
 		app.sceneNo = shot.sceneNo;
+		app.mapNo = shot.mapNo;
 		app.mode = shot.mode;
 		ACE.viewAnim.setSelect(shot.select);
 	},
@@ -255,11 +287,13 @@ ACE.app = {
 		const project = app.project;
 		const sheet = app.sheet();
 		const palette = app.palette();
+		const map = app.map();
 		app.project = {
 			chargens: project.chargens.map((item) => (item === sheet) ? Object.assign({}, item, { dots: item.dots.slice(), banks: item.banks.slice() }) : item),
 			palettes: project.palettes.map((item) => (item === palette) ? { name: item.name, colors: item.colors.slice(), uses: item.uses.slice() } : item),
 			anims: project.anims.map((item) => structuredClone(item)),
-			scenes: project.scenes.map((item) => structuredClone(item))
+			scenes: project.scenes.map((item) => structuredClone(item)),
+			maps: project.maps.map((item) => (item === map) ? Object.assign({}, item, { cells: item.cells.slice() }) : item)
 		};
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -313,8 +347,8 @@ ACE.app = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// setMode
-	// Desc		: ドットとアニメーションを切り替える
-	// Param	: 'dot' か 'anim'
+	// Desc		: ドット、アニメーション、マップを切り替える
+	// Param	: 'dot' か 'anim' か 'map'
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	setMode(mode) {
@@ -328,6 +362,9 @@ ACE.app = {
 		if ((mode === 'anim') && (ACE.app.sheet().info.id !== 'sprite') && (no >= 0)) {
 			ACE.app.chargenNo = no;
 		}
+		if (mode === 'map') {
+			ACE.app.followMap();
+		}
 		ACE.app.followPalette((mode === 'anim') ? ACE.app.anim().palette : ACE.app.sheet().palette);
 		ACE.viewAnim.stop();
 		ACE.app.refresh();
@@ -335,7 +372,7 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	// select
 	// Desc		: 編集するものを切り替える
-	// Param	: 種類（'cg'、'pal'、'anm'、'clpk'）
+	// Param	: 種類（'cg'、'pal'、'anm'、'clpk'、'tmap'）
 	//			: 番号
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
@@ -350,8 +387,15 @@ ACE.app = {
 			const user = (app.mode === 'anim') ? app.anim() : app.sheet();
 			user.palette = app.palette().name;
 		}
-		else if ((kind === 'anm') || ((kind === 'cg') && (app.mode === 'dot'))) {
+		else if ((kind === 'anm') || ((kind === 'cg') && (app.mode !== 'anim'))) {
 			app.followPalette(((kind === 'anm') ? app.anim() : app.sheet()).palette);
+		}
+		if ((kind === 'cg') && (app.mode === 'map') && ACE.map.isUsable(app.sheet().info)) {
+			app.map().chargen = app.sheet().name;		// 選んだキャラジェネで、マップを描く
+		}
+		if ((kind === 'tmap') && (app.mode === 'map')) {
+			app.followMap();
+			app.followPalette(app.sheet().palette);
 		}
 		if (kind === 'anm') {
 			ACE.viewAnim.reset();
@@ -369,6 +413,10 @@ ACE.app = {
 		const info = ACE.PLANES[planeNo];
 		if ((ACE.app.mode === 'anim') && (info.id !== 'sprite')) {
 			ACE.app.message('アニメーションに使えるのは、SUP SP だけです');
+			return;
+		}
+		if ((ACE.app.mode === 'map') && !ACE.map.isUsable(info)) {
+			ACE.app.message('マップに使えるのは、SUP BG と KING だけです');
 			return;
 		}
 		const numbers = list.map((item, no) => no).filter((no) => list[no].info.id === info.id);
@@ -419,6 +467,10 @@ ACE.app = {
 				const from = ACE.app.palette();
 				list.push({ name: ACE.project.uniqueName(list, from.name), colors: from.colors.slice(), uses: from.uses.slice() });
 			}
+			else if (kind === 'tmap') {
+				const from = ACE.app.map();
+				list.push(ACE.project.createMap(ACE.project.uniqueName(list, 'マップ1'), from.chargen, from.w, from.h));
+			}
 			else if (kind === 'clpk') {
 				list.push(ACE.project.createScene(ACE.project.uniqueName(list, 'シーン1')));
 			}
@@ -448,6 +500,7 @@ ACE.app = {
 				ACE.project.eachPart(project, (part) => {
 					part.chargen = (part.chargen === from) ? item.name : part.chargen;
 				});
+				project.maps = project.maps.map((map) => (map.chargen === from) ? Object.assign({}, map, { chargen: item.name }) : map);
 			}
 			else if (kind === 'pal') {
 				project.chargens = project.chargens.map((c) => (c.palette === from) ? Object.assign({}, c, { palette: item.name }) : c);
@@ -477,19 +530,25 @@ ACE.app = {
 			return;
 		}
 		let count = 0;
+		let maps = [];
 		if (kind === 'cg') {
 			ACE.project.eachPart(ACE.app.project, (part) => {
 				count += (part.chargen === name) ? 1 : 0;
 			});
+			maps = ACE.app.project.maps.filter((map) => (map.chargen === name) && map.cells.some((cell) => cell !== 0));
 		}
 		const scenes = (kind === 'pal') ? ACE.app.project.scenes.filter((scene) => scene.entries.some((entry) => entry.palette === name)) : [];
 		const note = (scenes.length > 0) ? ('シーン「' + scenes.map((scene) => scene.name).join('」「') + '」で使っています。') : (count > 0) ? ('アニメーションの ' + count + ' 個の部品で使っています。その部品は、表示されなくなります。') : '';
-		if ((await ACE.app.ask('「' + name + '」を消しますか？ ' + note, ['消す', 'やめる'])) !== 0) {
+		const mapNote = (maps.length > 0) ? ('マップ「' + maps.map((map) => map.name).join('」「') + '」の絵にも使っています。') : '';
+		if ((await ACE.app.ask('「' + name + '」を消しますか？ ' + note + mapNote, ['消す', 'やめる'])) !== 0) {
 			return;
 		}
 		ACE.app.edit(() => {
 			ACE.app.project[info.list].splice(ACE.app[info.no], 1);
 			ACE.app[info.no] = Math.max(0, ACE.app[info.no] - 1);
+			if (ACE.app.mode === 'map') {
+				ACE.app.followMap();
+			}
 			ACE.app.followPalette((ACE.app.mode === 'anim') ? ACE.app.anim().palette : ACE.app.sheet().palette);
 			if (kind === 'anm') {
 				ACE.viewAnim.reset();
@@ -525,7 +584,7 @@ ACE.app = {
 				// 同じ名前の .clut か、1つだけ選んだ .clut を、その絵の色にする
 				const clut = cluts.find((other) => baseOf(other) === baseOf(file)) || ((cluts.length === 1) ? cluts[0] : null);
 				const colors = clut ? ACE.sup.decodeClut(clut.data) : null;
-				const item = (kind === 'cg')
+				const item = (kind === 'tmap') ? ACE.map.decode(file.data, baseOf(file), ACE.app.map().chargen) : (kind === 'cg')
 					? ACE.app.decodePicture(extensionOf(file), file.data, baseOf(file), colors ? 0 : (ACE.app.colors[0] >> 4))
 					: ACE.project.itemFromText(kind, new TextDecoder().decode(file.data));
 				if (await ACE.app.putItem(kind, item, colors, clut ? baseOf(clut) : '')) {
@@ -638,6 +697,12 @@ ACE.app = {
 			}
 			if (kind === 'cg') {
 				ACE.app.followPalette(item.palette);
+				if ((ACE.app.mode === 'map') && ACE.map.isUsable(item.info)) {
+					ACE.app.map().chargen = item.name;
+				}
+			}
+			if ((kind === 'tmap') && (ACE.app.mode === 'map')) {
+				ACE.app.followMap();
 			}
 			if (kind === 'anm') {
 				ACE.viewAnim.reset();
@@ -668,6 +733,10 @@ ACE.app = {
 			await ACE.app.write(item.name + '.' + extension, info.title, extension, data);
 			return;
 		}
+		if (kind === 'tmap') {
+			await ACE.app.write(item.name + '.tmap', info.title, 'tmap', ACE.map.encode(item));
+			return;
+		}
 		if (kind === 'clpk') {
 			try {
 				await ACE.app.write(item.name + '.clpk', info.title, 'clpk', ACE.scene.encode(item, ACE.app.project.palettes));
@@ -679,8 +748,8 @@ ACE.app = {
 		}
 		if (kind === 'pal') {
 			// 1本で使う面なら、その絵の色数分。16色ずつの面なら、選んでいる1本
-			const count = ACE.viewPalette.isBanked() ? ACE.BANK : ACE.app.sheet().info.colors;
-			const first = ACE.viewPalette.isBanked() ? (ACE.app.colors[0] & 0xf0) : 0;
+			const count = Math.min(ACE.viewPalette.size(), ACE.viewPalette.count());
+			const first = ACE.app.bank() * count;
 			const choice = await ACE.app.ask('「' + item.name + '」を書きます',
 				[first + '〜' + (first + count - 1) + '番の' + count + '色（.clut）', '256色（.clut）', '使い道の印も一緒に（.pal、ACE 用）', 'やめる']);
 			if ((choice < 0) || (choice > 2)) {
@@ -688,7 +757,7 @@ ACE.app = {
 			}
 			if (choice < 2) {
 				const colors = (choice === 0) ? item.colors.slice(first, first + count) : item.colors;
-				const tail = ((choice === 0) && ACE.viewPalette.isBanked()) ? ('-' + (first >> 4)) : '';
+				const tail = ((choice === 0) && ACE.viewPalette.isBanked()) ? ('-' + ACE.app.bank()) : '';
 				await ACE.app.write(item.name + tail + '.clut', 'CLUT', 'clut', ACE.sup.encodeClut(Array.from(colors)));
 				return;
 			}
@@ -697,13 +766,13 @@ ACE.app = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// readClut
-	// Desc		: .clut の色を、今のパレットに入れる。16色ずつの面なら、選んでいる行の先頭から。ほかは 0 番から
+	// Desc		: .clut の色を、今のパレットに入れる。分けて使う面なら、選んでいるパレットの先頭から。ほかは 0 番から
 	// Param	: 色の配列
 	//			: ファイルの名前
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	readClut(list, name) {
-		const first = ((list.length >= ACE.COLOR_MAX) || !ACE.viewPalette.isBanked()) ? 0 : (ACE.app.colors[0] & 0xf0);
+		const first = (list.length >= ACE.COLOR_MAX) ? 0 : ((ACE.app.bank() * ACE.viewPalette.size()) & 0xff);
 		const count = Math.min(list.length, ACE.COLOR_MAX - first);
 		ACE.app.edit(() => ACE.app.palette().colors.set(list.slice(0, count), first));
 		ACE.app.message(name + ' の ' + count + ' 色を、「' + ACE.app.palette().name + '」の ' + first + ' 番から入れました');
@@ -780,7 +849,7 @@ ACE.app = {
 		// 絵のあるところへ動いたら、そこのパレットを選ぶ
 		if (ACE.project.isBanked(info) && !ACE.project.isEmpty(sheet, cursor)) {
 			const bank = ACE.project.bankAt(sheet, cursor.x, cursor.y);
-			ACE.app.colors = ACE.app.colors.map((color) => bank * ACE.BANK + (color & 15));
+			ACE.app.colors = ACE.app.colors.map((color) => bank * info.colors + (color % info.colors));
 		}
 		ACE.app.refresh();
 	},
@@ -849,7 +918,7 @@ ACE.app = {
 	//--------------------------------------------------------------------------------------------------
 	assignBank() {
 		if (ACE.project.isBanked(ACE.app.sheet().info)) {
-			ACE.app.edit((sheet, area) => ACE.project.setBank(sheet, area, ACE.app.colors[0] >> 4));
+			ACE.app.edit((sheet, area) => ACE.project.setBank(sheet, area, ACE.app.bank()));
 		}
 	},
 	//--------------------------------------------------------------------------------------------------
@@ -1038,7 +1107,7 @@ ACE.app = {
 		}
 		const first = Math.floor(ACE.app.colors[0] / count) * count;
 		const slots = Array.from({ length: count }, (none, i) => first + i).filter((no) => !ACE.viewPalette.isClear(no));
-		const bank = ACE.project.isBanked(info) ? (ACE.app.colors[0] >> 4) : 0;
+		const bank = ACE.project.isBanked(info) ? ACE.app.bank() : 0;
 		const target = '「' + ACE.app.palette().name + '」' + 'の ' + slots[0] + '〜' + slots[slots.length - 1] + '番';
 		const choice = await ACE.app.ask(bitmap.width + '×' + bitmap.height + ' の画像です。色をどうしますか？', [target + ' を作り直す', '今の色に合わせる', 'やめる']);
 		if ((choice < 0) || (choice > 1)) {
