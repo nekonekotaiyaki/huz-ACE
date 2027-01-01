@@ -49,8 +49,8 @@ ACE.viewData = {
 			}
 			bar(button('足す', (kind === 'pal') ? '今のパレットを写して足す' : '空のものを足す', () => ACE.app.addItem(kind)),
 				button('消す', '今のものを消す', () => ACE.app.deleteItem(kind)),
-				button('読む', '.' + kind + ' のファイルから足す', () => ACE.app.readItem(kind)),
-				button('書く', '.' + kind + ' のファイルに書く', () => ACE.app.writeItem(kind)));
+				button('読む', '.' + ACE.KINDS[kind].extensions.join('、.') + ' のファイルを読む', () => ACE.app.readItem(kind)),
+				button('書く', 'ファイルに書く', () => ACE.app.writeItem(kind)));
 		}
 	},
 	//--------------------------------------------------------------------------------------------------

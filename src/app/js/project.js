@@ -2,7 +2,7 @@
 // File		: project.js
 // Desc		: 編集しているもの全部。画面のことは知らない
 //			: 3種類のデータは、別々に持つ。1つずつのファイルにも、まとめて1つのファイルにもできる
-//			: - キャラジェネ（.cg）: 点の並び。面ごとに、何枚でも。16色の面は、マスごとに、どのパレットを使うかも持つ
+//			: - キャラジェネ（SUP は .ssg と .scg、ほかは .cg）: 点の並び。面ごとに、何枚でも。16色の面は、マスごとに、どのパレットを使うかも持つ
 //			: - パレット（.pal）: 256色。16色の面では、16色ずつ16本に分けて、スプライトと BG で分け合う
 //			: - アニメーション（.anm）: キャラジェネの一部を、部品として重ねて、1コマにする。絵は持たず、名前で指す
 //--------------------------------------------------------------------------------------------------
@@ -11,8 +11,8 @@
 // 面。SUP は HuC6270 のこと。SP がスプライト。colors は初めの色数で、choices の中から選び直せる（HuC6270 の BG は、2つ合わせると256色になる）
 // 色数が 16 なら、点の値は 0〜15 で、マスのパレット番号と合わせて色が決まる。それより多ければ、点の値がそのまま番号
 ACE.PLANES = [
-	{ id: 'sprite', name: 'SUP SP', chip: 'HuC6270', w: 256, h: 512, colors: 16, choices: [16], unit: 16 },
-	{ id: 'bg', name: 'SUP BG', chip: 'HuC6270', w: 256, h: 512, colors: 16, choices: [16, 256], unit: 8 },
+	{ id: 'sprite', name: 'SUP SP', chip: 'HuC6270', w: 256, h: 256, colors: 16, choices: [16, 256], unit: 16 },
+	{ id: 'bg', name: 'SUP BG', chip: 'HuC6270', w: 256, h: 256, colors: 16, choices: [16, 256], unit: 8 },
 	{ id: 'king', name: 'KING', chip: 'HuC6272', w: 256, h: 512, colors: 256, choices: [16, 256], unit: 8 },
 	{ id: 'rainbow', name: 'RAINBOW', chip: 'HuC6271', w: 256, h: 240, colors: 128, choices: [128], unit: 8 }
 ];
@@ -20,7 +20,7 @@ ACE.CELL = 8;
 ACE.BANK = 16;							// 1本のパレットの色の数
 ACE.COLOR_MAX = 256;
 ACE.FORMAT = 'huz-ace';					// まとめたファイル。1つずつなら、後ろに -cg、-pal、-anm が付く
-ACE.FORMAT_VERSION = 2;
+ACE.FORMAT_VERSION = 3;
 
 ACE.project = {
 	//--------------------------------------------------------------------------------------------------
@@ -419,7 +419,10 @@ ACE.project = {
 		}
 		ACE.project.checkVersion(data);
 		if (data.version === 1) {
-			return ACE.project.fromVersion1(data);
+			ACE.project.fromVersion1(data);
+		}
+		if (data.version < 3) {
+			ACE.project.splitTall(data);
 		}
 		const project = {
 			chargens: data.chargens.map((item) => ACE.project.fromData('cg', item)),
@@ -433,34 +436,91 @@ ACE.project = {
 	},
 	//--------------------------------------------------------------------------------------------------
 	// fromVersion1
-	// Desc		: 最初の試作のファイル。面ごとに、絵とパレットと動きが1つずつ入っている
-	// Param	: 読んだもの
-	// Return	: プロジェクト
+	// Desc		: 最初の試作のファイルを、2番目の版の形に直す。面ごとに、絵とパレットと動きが1つずつ入っている
+	// Param	: 読んだもの。直したものに変わる
+	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	fromVersion1(data) {
-		const project = { chargens: [], palettes: [], anims: [] };
+		data.chargens = [];
+		data.palettes = [];
+		data.anims = [];
 		for (const info of ACE.PLANES) {
 			const sheet = data.sheets[info.id];
 			if (!sheet) {
 				continue;
 			}
+			const name = info.name + '1';
 			const palette = info.name + 'の色';
-			project.chargens.push(ACE.project.fromData('cg', Object.assign({ name: info.name + '1', plane: info.id, palette: palette }, sheet)));
-			project.palettes.push(ACE.project.fromData('pal', { name: palette, colors: sheet.palette }));
+			data.chargens.push({ name: name, plane: info.id, palette: palette, w: sheet.w, h: sheet.h, dots: sheet.dots, banks: sheet.banks });
+			data.palettes.push({ name: palette, colors: sheet.palette });
 			const motions = sheet.motions.filter((motion) => motion.frames.length > 0).map((motion) => ({
 				name: motion.name,
 				frames: motion.frames.map((f) => ({
 					time: f.time,
-					parts: [{ chargen: info.name + '1', x: f.x, y: f.y, w: f.w, h: f.h, dx: f.dx, dy: f.dy, bank: -1 }]
+					parts: [{ chargen: name, x: f.x, y: f.y, w: f.w, h: f.h, dx: f.dx, dy: f.dy, bank: -1 }]
 				}))
 			}));
 			if (motions.length > 0) {
-				project.anims.push(ACE.project.fromData('anm', { name: info.name + 'の動き', palette: palette, motions: motions }));
+				data.anims.push({ name: info.name + 'の動き', palette: palette, motions: motions });
 			}
 		}
-		if (project.anims.length === 0) {
-			project.anims.push(ACE.project.createAnim('アニメ1', project.palettes[0].name));
+		if (data.anims.length === 0) {
+			data.anims.push({ name: 'アニメ1', palette: data.palettes[0].name });
 		}
-		return project;
+	},
+	//--------------------------------------------------------------------------------------------------
+	// splitTall
+	// Desc		: 2番目の版までの、高さ 512 の SUP の絵を、256 ずつの2枚に分ける。部品も、分けた先を指すように直す
+	// Param	: 読んだもの。直したものに変わる
+	// Return	: なし
+	//--------------------------------------------------------------------------------------------------
+	splitTall(data) {
+		const HALF = 256;
+		const tails = new Map();				// 元の名前 → 下の半分の名前
+		const result = [];
+		for (const item of data.chargens) {
+			const info = ACE.PLANES.find((p) => p.id === item.plane);
+			if (!info || (info.h !== HALF) || (item.h !== HALF * 2)) {
+				result.push(item);
+				continue;
+			}
+			const dots = ACE.project.unpack(item.dots, info.w * HALF * 2);
+			const banks = ACE.project.unpack(item.banks, (info.w >> 3) * (HALF >> 3) * 2);
+			const half = (name, no) => Object.assign({}, item, {
+				name: name, h: HALF,
+				dots: ACE.project.pack(dots.slice(dots.length / 2 * no, dots.length / 2 * (no + 1))),
+				banks: ACE.project.pack(banks.slice(banks.length / 2 * no, banks.length / 2 * (no + 1)))
+			});
+			result.push(half(item.name, 0));
+			if (dots.subarray(dots.length / 2).some((dot) => dot !== 0)) {
+				const name = ACE.project.uniqueName(data.chargens.concat(result), item.name + '-下');
+				tails.set(item.name, name);
+				result.push(half(name, 1));
+			}
+		}
+		data.chargens = result;
+
+		const splitPart = (part) => {
+			if (!tails.has(part.chargen) || (part.y + part.h <= HALF)) {
+				return [part];
+			}
+			if (part.y >= HALF) {
+				return [Object.assign({}, part, { chargen: tails.get(part.chargen), y: part.y - HALF })];
+			}
+			// 境目をまたぐ部品は、2つに分ける。上下反転していれば、置く順も逆になる
+			const h = HALF - part.y;
+			const rest = part.h - h;
+			return [
+				Object.assign({}, part, { h: h, dy: part.dy + (part.flipY ? rest : 0) }),
+				Object.assign({}, part, { chargen: tails.get(part.chargen), y: 0, h: rest, dy: part.dy + (part.flipY ? 0 : h) })
+			];
+		};
+		for (const anim of data.anims) {
+			for (const motion of anim.motions || []) {
+				for (const frame of motion.frames) {
+					frame.parts = frame.parts.flatMap(splitPart);
+				}
+			}
+		}
 	}
 };
