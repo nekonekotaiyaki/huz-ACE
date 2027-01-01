@@ -24,7 +24,7 @@ ACE.viewSheet = {
 			const x = (event.clientX - box.left) * info.w / box.width;
 			const y = (event.clientY - box.top) * info.h / box.height;
 			const area = ACE.app.cursor();
-			ACE.app.setCursor(x - (area.w - info.unit) / 2, y - (area.h - info.unit) / 2);
+			ACE.app.setCursor(x - (area.w - ACE.CELL) / 2, y - (area.h - ACE.CELL) / 2);
 		};
 		canvas.onpointerdown = (event) => {
 			canvas.setPointerCapture(event.pointerId);
@@ -100,11 +100,10 @@ ACE.viewSheet = {
 		g.lineWidth = 1;
 
 		for (const [id, size] of [['cursor-w', area.w], ['cursor-h', area.h]]) {
-			ACE.$(id).replaceChildren(...ACE.CURSOR_SIZES.filter((v) => (v % info.unit) === 0).map((v) => new Option(v, v, false, v === size)));
+			ACE.$(id).replaceChildren(...ACE.CURSOR_SIZES.map((v) => new Option(v, v, false, v === size)));
 		}
 		for (const button of document.querySelectorAll('[data-size]')) {
 			const size = Number(button.dataset.size);
-			button.disabled = (size < info.unit);
 			button.classList.toggle('on', (area.w === size) && (area.h === size));
 		}
 		document.querySelectorAll('#tabs button').forEach((button, no) => {

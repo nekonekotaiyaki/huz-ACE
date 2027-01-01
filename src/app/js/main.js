@@ -65,7 +65,7 @@ ACE.onKey = (event) => {
 		}
 		else {
 			const area = app.cursor();
-			const unit = app.sheet().info.unit;
+			const unit = ACE.CELL;
 			app.setCursor(area.x + dx * unit, area.y + dy * unit, area.w, area.h, true);
 			ACE.viewSheet.scrollToCursor();
 		}

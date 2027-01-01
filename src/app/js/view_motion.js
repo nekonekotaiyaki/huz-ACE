@@ -226,14 +226,24 @@ ACE.viewAnim = {
 	// Return	: なし
 	//--------------------------------------------------------------------------------------------------
 	addPart() {
-		ACE.app.edit((sheet, area) => {
+		// スプライトの番号は 16x16 ごとなので、枠がずれていれば、外側に広げて切り出す
+		const unit = ACE.app.sheet().info.unit;
+		const cursor = ACE.app.cursor();
+		const x = Math.floor(cursor.x / unit) * unit;
+		const y = Math.floor(cursor.y / unit) * unit;
+		const w = Math.ceil((cursor.x + cursor.w) / unit) * unit - x;
+		const h = Math.ceil((cursor.y + cursor.h) / unit) * unit - y;
+		ACE.app.edit((sheet) => {
 			const view = ACE.viewAnim;
 			view.stop();
 			view.partNo = view.frame().parts.push({
-				chargen: sheet.name, x: area.x, y: area.y, w: area.w, h: area.h,
-				dx: -area.w / 2, dy: -area.h, flipX: false, flipY: false, bank: -1
+				chargen: sheet.name, x: x, y: y, w: w, h: h,
+				dx: -w / 2, dy: -h, flipX: false, flipY: false, bank: -1
 			}) - 1;
 		});
+		if ((w !== cursor.w) || (h !== cursor.h)) {
+			ACE.app.message('スプライトは 16×16 ごとなので、' + w + '×' + h + ' に広げて置きました');
+		}
 	},
 	//--------------------------------------------------------------------------------------------------
 	// editPart
